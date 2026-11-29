@@ -367,6 +367,21 @@ const about: About = {
     title: "Certificates",
     items: [
       {
+        name: "Google Cybersecurity Professional Certificate",
+        issuer: "Google",
+        date: "11/2026",
+        description: (
+          <>
+            Nine-course program with hands-on labs in SIEM, intrusion detection, Linux, SQL
+            and Python for security.
+          </>
+        ),
+        link: {
+          label: "Verify certificate",
+          href: "https://coursera.org/verify/professional-cert/G82BV3VI0JGJ",
+        },
+      },
+      {
         name: "Certificate of Completion – Futury Build Days 2026",
         issuer: "Futury, hessian.AI, MAINGAU and ITSG",
         date: "10/2026",
