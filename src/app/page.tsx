@@ -129,7 +129,7 @@ export default function Home() {
                 background="neutral-alpha-weak"
                 gap="4"
               >
-                <Text variant="display-strong-xs" onBackground="brand-strong">
+                <Text variant="heading-strong-l" onBackground="neutral-strong">
                   {item.value}
                 </Text>
                 <Text variant="body-default-s" onBackground="neutral-weak">
@@ -159,7 +159,7 @@ export default function Home() {
       </Row>
       <Column fillWidth gap="m">
         <Heading as="h2" variant="display-strong-xs" paddingX="l">
-          Latest project
+          Selected project
         </Heading>
         <RevealFx translateY="16" delay={0.6}>
           <Projects range={[1, 1]} />

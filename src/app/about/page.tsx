@@ -37,11 +37,6 @@ const toId = (title: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-const firstSentence = (text: string) => {
-  const match = text.match(/^.*?[.!?](\s|$)/);
-  return match ? match[0].trim() : text;
-};
-
 /** Section heading with an anchor id and space for the sticky header when jumped to */
 function SectionHeading({ title, marginTop }: { title: string; marginTop?: "48" | "0" }) {
   return (
@@ -247,7 +242,7 @@ export default function About() {
             radius="l"
             border="neutral-alpha-weak"
             background="page"
-            s={{ position: "relative", style: { top: "auto" } }}
+            s={{ position: "static" }}
           >
             {visibleSections.map((section) => (
               <SmartLink key={section.id} href={`#${section.id}`}>
@@ -289,30 +284,6 @@ export default function About() {
                 </Row>
               ))}
             </Column>
-          )}
-
-          {about.highlights?.display && (
-            <Row fillWidth gap="12" wrap marginBottom="xl" s={{ horizontal: "center" }}>
-              {about.highlights.items.map((item) => (
-                <Column
-                  key={item.label}
-                  flex={1}
-                  minWidth={9}
-                  padding="16"
-                  radius="l"
-                  border="neutral-alpha-medium"
-                  background="neutral-alpha-weak"
-                  gap="4"
-                >
-                  <Text variant="display-strong-xs" onBackground="brand-strong">
-                    {item.value}
-                  </Text>
-                  <Text variant="body-default-s" onBackground="neutral-weak">
-                    {item.label}
-                  </Text>
-                </Column>
-              ))}
-            </Row>
           )}
 
           {/* Experience */}
@@ -374,10 +345,10 @@ export default function About() {
                         {project.metadata.title}
                       </Text>
                       <Text variant="body-default-s" onBackground="neutral-weak">
-                        {firstSentence(project.metadata.summary)}
+                        {project.metadata.summary}
                       </Text>
                       <Text variant="label-default-s" onBackground="brand-weak">
-                        Read case study →
+                        Read case study
                       </Text>
                     </Column>
                   </SmartLink>

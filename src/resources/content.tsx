@@ -1,11 +1,10 @@
 import { About, Blog, Gallery, Home, Newsletter, Person, Social, Work } from "@/types";
-import { Line, Row, Text } from "@once-ui-system/core";
 
 const person: Person = {
   firstName: "Fares",
   lastName: "Salhi",
   name: `Fares Salhi`,
-  role: "Computer Science Student · Cybersecurity · AI Security",
+  role: "Working Student, Software Engineering and Security",
   avatar: "/images/avatar.jpg",
   email: "feressalhi425@gmail.com",
   location: "Europe/Berlin",
@@ -49,30 +48,20 @@ const social: Social = [
 
 const home: Home = {
   path: "/",
-  image: "/images/og/fares-salhi-portfolio-v2.jpg",
+  image: "/images/og/fares-salhi-portfolio-v3.jpg",
   label: "Home",
-  title: `${person.name} – Cybersecurity & AI Security Portfolio`,
-  description: `Portfolio of ${person.name}, computer science student at TU Darmstadt working in cybersecurity and AI security`,
-  headline: <>Securing AI systems and the infrastructure behind them</>,
+  title: `${person.name} | Software Engineering and Security`,
+  description: `${person.name}, computer science student at TU Darmstadt and working student in software engineering and security`,
+  headline: <>Software Engineering and Security</>,
   featured: {
     display: true,
-    title: (
-      <Row gap="12" vertical="center">
-        <strong className="ml-4">CRA Copilot: EU Cyber Resilience Act tool</strong>{" "}
-        <Line background="brand-alpha-strong" vert height="20" />
-        <Text marginRight="4" onBackground="brand-medium">
-          Latest project
-        </Text>
-      </Row>
-    ),
-    href: "/work/cra-copilot",
+    title: <strong>Working Student at Folivora Solutions</strong>,
+    href: "/about#experience",
   },
   subline: (
     <>
-      I'm {person.firstName}, a computer science student at TU Darmstadt working in cybersecurity
-      and AI security: threat detection and SIEM, system hardening and access control, data
-      protection, and red-teaming of AI agents.
-      <br /> Every project is tested, documented and backed by measurable results.
+      I'm {person.name}. I study computer science at TU Darmstadt and work at Folivora Solutions as
+      a working student. I build software, attack it, fix what breaks and keep the evidence.
     </>
   ),
 };
@@ -80,8 +69,8 @@ const home: Home = {
 const about: About = {
   path: "/about",
   label: "About",
-  title: `About – ${person.name}`,
-  description: `Meet ${person.name}, computer science student at TU Darmstadt focused on AI security, based in Darmstadt, Germany`,
+  title: `About ${person.name}`,
+  description: `Meet ${person.name}, computer science student at TU Darmstadt and working student in software engineering and security`,
   tableOfContent: {
     display: true,
     subItems: false,
@@ -98,32 +87,30 @@ const about: About = {
     title: "Profile",
     description: (
       <>
-        Computer science student (B.Sc., third semester) at TU Darmstadt with a focus on
-        security operations, security engineering and AI security. Hands-on experience in SIEM
-        monitoring and alert triage, vulnerability management under the EU Cyber Resilience Act,
-        and securing AI agents through containment and red-teaming. Currently in the usd AG × TU
-        Darmstadt Hacker Contest (penetration testing). All projects are public on GitHub with
-        tests, documented findings and known limits.
+        I study computer science at TU Darmstadt and work at Folivora Solutions as a working student
+        in software engineering and security. My focus is application security, vulnerability
+        management, threat detection and the security of AI systems. I also take part in the Hacker
+        Contest by TU Darmstadt and usd AG, a practical penetration testing course. All projects
+        are public on GitHub with tests, documented findings and known limits.
       </>
     ),
   },
   highlights: {
     display: true,
     items: [
-      { value: "0 / 224", label: "personal values leaked in my hackathon privacy test" },
-      { value: "1,450", label: "passing tests in my CRA Copilot tool" },
-      { value: "11 / 11", label: "AI-pentest findings fixed in CRA Copilot" },
-      { value: "430 ms", label: "for my watchdog to stop a hijacked AI agent" },
+      { value: "Folivora Solutions", label: "Working student, software engineering and security" },
+      { value: "TU Darmstadt", label: "B.Sc. Computer Science, expected 2028" },
+      { value: "Hacker Contest", label: "Penetration testing with usd AG and TU Darmstadt" },
+      { value: "Certificate", label: "Google Cybersecurity Professional" },
     ],
   },
   facts: {
     display: true,
     items: [
+      { label: "Work", value: "Working student, Folivora Solutions" },
       { label: "Studies", value: "B.Sc. Computer Science, TU Darmstadt (3rd semester)" },
-      { label: "Focus", value: "Security Operations · Security Engineering · AI Security" },
-      { label: "Currently", value: "Hacker Contest, usd AG × TU Darmstadt" },
-      { label: "Location", value: "Darmstadt, Germany" },
-      { label: "Languages", value: "German C1 · English C1 · French C1" },
+      { label: "Pentesting", value: "Hacker Contest by TU Darmstadt and usd AG" },
+      { label: "Focus", value: "Application security, security operations, AI security" },
     ],
   },
   cv: {
@@ -144,23 +131,35 @@ const about: About = {
     title: "Experience",
     experiences: [
       {
-        company: "Hacker Contest – usd AG × TU Darmstadt",
-        timeframe: "WiSe 2026/27 · Darmstadt",
-        role: "Participant · Penetration Testing (course led by the usd HeroLab pentest team)",
+        company: "Folivora Solutions",
+        timeframe: "Since 12/2026, Darmstadt, hybrid",
+        role: "Working Student, Software Engineering and Security",
         achievements: [
           <>
-            Admitted through a solo entrance challenge (places are limited): a forensic report,
-            written in German, on a tampered electronic passport.
+            Building and shipping software securely: checking repositories and dependencies for
+            vulnerabilities, strengthening the coding and deployment process, and securing the
+            servers behind it.
           </>,
           <>
-            Analysed file formats and hidden data, decrypted an XOR / one-time-pad message,
-            checked passport data and certificates against ICAO 9303, and reviewed the
-            verification code: 16 vulnerabilities rated by severity, 6 proven with my own test
-            scripts.
+            Turning security requirements into clear policies, documentation and training, with
+            processes that stay simple enough to be followed every day.
+          </>,
+        ],
+        images: [],
+      },
+      {
+        company: "Hacker Contest, usd AG and TU Darmstadt",
+        timeframe: "Winter semester 2026/27, Darmstadt",
+        role: "Participant, Penetration Testing",
+        achievements: [
+          <>
+            Admitted through a solo entrance challenge: a forensic report in German on a tampered
+            electronic passport. Uncovered hidden data, decrypted a concealed message and documented
+            16 vulnerabilities in the verification code, six of them proven with my own scripts.
           </>,
           <>
-            This semester: hands-on pentesting in the usd PentestLab and team-based vulnerability
-            research on open-source software with responsible disclosure.
+            This semester: testing in the usd PentestLab and team research on vulnerabilities in
+            open source software, with responsible disclosure.
           </>,
         ],
         images: [],
@@ -175,8 +174,8 @@ const about: About = {
         name: "Technische Universität Darmstadt",
         description: (
           <>
-            B.Sc. Computer Science, since 10/2025 (expected 2028). Coursework includes
-            programming, algorithms and data structures, digital systems, logic and mathematics.
+            B.Sc. Computer Science, since 10/2025, expected 2028. Programming, algorithms and data
+            structures, digital systems, logic and mathematics.
           </>
         ),
       },
@@ -184,35 +183,34 @@ const about: About = {
         name: "INSAT, Tunis",
         description: (
           <>
-            Cycle Préparatoire (MPI), 2023–2024. A demanding preparatory program in mathematics,
-            physics and computer science (algorithms, data structures, C).
+            Cycle Préparatoire (MPI), 2023 to 2024. Intensive foundation in mathematics and physics,
+            with algorithms, data structures and programming in C.
           </>
         ),
       },
       {
         name: "Baccalauréat",
-        description: <>2023, with honors, ranked in the top 0.7% of students nationwide.</>,
+        description: <>2023, with honors, top 0.7% of students nationwide.</>,
       },
     ],
   },
   participations: {
     display: true,
-    title: "Hackathons & Competitions",
+    title: "Competitions",
     items: [
       {
-        name: "Futury Build Days 2026 – AI Edition",
+        name: "Futury Build Days 2026, AI Edition",
         timeframe: "Frankfurt",
-        role: "Team 10 · security and trust layer · by Futury, hessian.AI, MAINGAU and ITSG",
+        role: "Team 10, responsible for security and privacy",
         status: "Certificate of Completion",
         points: [
           <>
-            32-hour team hackathon. We built SÜSIE, an AI assistant for ITSG's legally required
-            review of payroll software (§ 95b SGB IV).
+            32 hour team hackathon by Futury, hessian.AI, MAINGAU and ITSG. We built an AI assistant
+            for ITSG's review of payroll software.
           </>,
           <>
-            I built the input guard (14/14 attacks stopped, 0 false alarms), quote-checked
-            retrieval over 1,219 rulebook sections, a privacy airlock (0 of 224 planted personal
-            values leaked) and tamper-evident report receipts. 167 tests pass.
+            I built the input checks, the source verification for AI answers, the pseudonymization
+            of personal data and the tamper detection for reports.
           </>,
         ],
         images: [
@@ -223,20 +221,18 @@ const about: About = {
             height: 22.7,
           },
         ],
-        link: { label: "Read the project write-up", href: "/work/susie-ai-compliance-review" },
+        link: { label: "Read the case study", href: "/work/susie-ai-compliance-review" },
         internal: true,
       },
       {
-        name: "Gray Swan Arena – AI Red-Teaming Competition",
+        name: "Gray Swan Arena, AI Red Teaming",
         timeframe: "Online",
         role: "Individual participant",
         points: [
           <>
-            Competed in Gray Swan's $300,000 indirect prompt injection challenge, sponsored by
-            Anthropic, Meta, Google DeepMind and Reflection AI: hiding instructions in content
-            that AI agents read, to make them act against their users.
+            Took part in the indirect prompt injection challenge: hiding instructions in content
+            that AI agents read, to test whether they can be turned against their users.
           </>,
-          <>Hands-on practice in the attack techniques I defend against in my own projects.</>,
         ],
         link: { label: "Gray Swan Arena", href: "https://app.grayswan.ai/arena" },
       },
@@ -244,11 +240,10 @@ const about: About = {
   },
   outreach: {
     display: true,
-    title: "Teaching & Content",
+    title: "Teaching",
     description: (
       <>
-        I run <strong>@faresaisec</strong> on Instagram, an educational page where I teach AI
-        security from the fundamentals and share what I learn in public as I build my projects.
+        I run @faresaisec on Instagram, where I explain AI security from the basics.
       </>
     ),
     link: {
@@ -261,32 +256,30 @@ const about: About = {
     title: "Skills",
     skills: [
       {
-        title: "AI Security",
+        title: "Security Engineering",
         description: (
           <>
-            Direct and indirect prompt injection, agent red-teaming, AI agent containment, RAG
-            source verification and LLM privacy guards, tested against the OWASP Top 10 for LLM
-            and Agentic Applications.
+            Secure development, vulnerability and dependency management, code scanning, hardening
+            and policies that deny by default.
           </>
         ),
         tags: [
-          { name: "promptfoo" },
-          { name: "Anthropic API" },
-          { name: "OWASP LLM / Agentic Top 10" },
-          { name: "Adversarial ML" },
+          { name: "SBOM (CycloneDX)" },
+          { name: "OSV and CISA KEV" },
+          { name: "Bandit (SAST)" },
+          { name: "Strix" },
+          { name: "Docker" },
+          { name: "Open Policy Agent (Rego)" },
         ],
         images: [],
       },
       {
         title: "Security Operations",
         description: (
-          <>
-            A working mini SOC on AWS: a hardened endpoint monitored by EDR, a custom KQL detection
-            rule mapped to MITRE ATT&amp;CK, automated AI alert triage and alert tuning.
-          </>
+          <>Monitoring, detection rules, alert triage and automation on a cloud SIEM.</>
         ),
         tags: [
-          { name: "Elastic Security (SIEM/EDR)" },
+          { name: "Elastic Security (SIEM, EDR)" },
           { name: "KQL" },
           { name: "MITRE ATT&CK" },
           { name: "Tines (SOAR)" },
@@ -295,69 +288,38 @@ const about: About = {
         images: [],
       },
       {
-        title: "Security Engineering",
+        title: "AI Security",
         description: (
-          <>
-            Sandboxing, deny-by-default policies with unit tests, input validation and integrity
-            checks, monitored with dashboards defined as code.
-          </>
+          <>Prompt injection testing, containment of AI agents and privacy checks before AI calls.</>
         ),
         tags: [
-          { name: "Docker" },
-          { name: "Open Policy Agent (Rego)" },
-          { name: "SHA-256 / HMAC" },
-          { name: "Grafana" },
-          { name: "Loki" },
-          { name: "SBOM (CycloneDX)" },
-          { name: "CISA KEV / OSV" },
-          { name: "SAST (Bandit)" },
-          { name: "AI-assisted pentesting (Strix)" },
+          { name: "promptfoo" },
+          { name: "OWASP Top 10 for LLM and Agentic Applications" },
         ],
         images: [],
       },
       {
         title: "Security Fundamentals",
-        description: (
-          <>
-            Risk assessment, security controls and frameworks, EU regulation, digital forensics
-            and secure code review.
-          </>
-        ),
+        description: <>Penetration testing, digital forensics, secure code review and regulation.</>,
         tags: [
-          { name: "EU Cyber Resilience Act (Art. 14)" },
-          { name: "Digital forensics" },
-          { name: "Secure code review" },
+          { name: "EU Cyber Resilience Act" },
           { name: "NIST CSF" },
-          { name: "NIST RMF" },
           { name: "GDPR" },
           { name: "TCP/IP" },
-          { name: "Firewalls & VPNs" },
+          { name: "Linux" },
         ],
         images: [],
       },
       {
         title: "Programming and Tools",
-        description: (
-          <>
-            Python since high school, Java and C through university. Tested code with CI on every
-            push.
-          </>
-        ),
+        description: <>Java and C from university, Python in my projects.</>,
         tags: [
-          { name: "Python" },
           { name: "Java" },
           { name: "C" },
-          { name: "pytest" },
-          { name: "scikit-learn" },
-          { name: "GitHub Actions" },
+          { name: "Python" },
           { name: "Git" },
+          { name: "GitHub Actions" },
         ],
-        images: [],
-      },
-      {
-        title: "Data & Automation",
-        description: <>Dashboards and workflow automation for non-technical users.</>,
-        tags: [{ name: "Power BI" }, { name: "Power Automate" }],
         images: [],
       },
     ],
@@ -372,8 +334,7 @@ const about: About = {
         date: "11/2026",
         description: (
           <>
-            Nine-course program with hands-on labs in SIEM, intrusion detection, Linux, SQL
-            and Python for security.
+            Nine courses with labs in SIEM, intrusion detection, Linux, SQL and Python for security.
           </>
         ),
         link: {
@@ -382,56 +343,11 @@ const about: About = {
         },
       },
       {
-        name: "Certificate of Completion – Futury Build Days 2026",
+        name: "Futury Build Days 2026, Certificate of Completion",
         issuer: "Futury, hessian.AI, MAINGAU and ITSG",
         date: "10/2026",
-        description: <>32-hour AI hackathon, ITSG challenge.</>,
+        description: <>32 hour AI hackathon, ITSG challenge.</>,
         link: { label: "View certificate", href: "/images/projects/susie/certificate-full.jpg" },
-      },
-    ],
-  },
-  lessons: {
-    display: true,
-    title: "Lessons learned",
-    items: [
-      {
-        title: "Deny by default beats blocklists",
-        description: (
-          <>
-            The one place I used a list of forbidden files was exactly where the bypass happened.
-          </>
-        ),
-        source: "AgentWarden",
-      },
-      {
-        title: "Trust needs proof, not promises",
-        description: (
-          <>
-            An AI answer should only be accepted when its source can be found word for word.
-            Privacy belongs in front of the model: once data reaches an AI call, it's too late.
-          </>
-        ),
-        source: "SÜSIE hackathon",
-      },
-      {
-        title: "Breaking your own system is the real work",
-        description: (
-          <>
-            A 100% headline number hid two real blind spots that only subtle, step-by-step
-            attacks exposed.
-          </>
-        ),
-        source: "ADS-B Spoofing Detector",
-      },
-      {
-        title: "AI triage must stay advisory",
-        description: (
-          <>
-            A "TEST" note inside a fake alert made the AI call it benign. Alert content can steer
-            an AI, so its input must be treated as untrusted.
-          </>
-        ),
-        source: "Mini SOC in the Cloud",
       },
     ],
   },
@@ -449,8 +365,8 @@ const blog: Blog = {
 const work: Work = {
   path: "/work",
   label: "Work",
-  title: `Projects – ${person.name}`,
-  description: `Security and AI security projects by ${person.name}`,
+  title: `Projects by ${person.name}`,
+  description: `Security projects by ${person.name}, with code, tests and documented results`,
   // Create new project pages by adding a new .mdx file to app/blog/posts
   // All projects will be listed on the /home and /work routes
 };
