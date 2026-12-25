@@ -6,10 +6,13 @@ import { Hud } from "./Hud";
 import { enter, exitFocus, sync, three, type ThreeModule } from "./nav";
 import { ProjectDialog } from "./ProjectDialog";
 import { watchDocking } from "./dock";
+import { flagById } from "@/state/flags";
+import { capture, loadFlags } from "./game";
 
 /** What a click on something in the room does. */
 function activate(id: string) {
   if (id === "lamp") setState({ lampOn: !getState().lampOn });
+  else if (flagById(id)) capture(id);
   else enter(id);
 }
 
@@ -21,6 +24,7 @@ export function Stage() {
   useEffect(() => {
     setState({ mode: document.documentElement.dataset.view === "3d" ? "3d" : "text" });
     sync();
+    loadFlags();
     const onKey = (e: KeyboardEvent) => {
       // the project window and the header menu close themselves first
       if (e.key !== "Escape" || document.querySelector("dialog[open], :popover-open")) return;

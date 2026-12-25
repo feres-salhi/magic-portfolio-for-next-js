@@ -5,6 +5,7 @@
 const crypto = require("node:crypto");
 const { chromium } = require(process.env.PLAYWRIGHT || "playwright");
 const BASE = process.env.BASE || "http://localhost:4310";
+const SHOTS = process.env.SHOTS || require("node:os").tmpdir();
 
 const SECTIONS = ["projects", "news", "skills", "contact", "about", "hardware", "library", "achievements", "board"];
 const SIZES = [[1920, 1080], [1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 800], [844, 390]];
@@ -136,7 +137,8 @@ const groups = {
     const p = await open("/?debug");
     await ready(p);
     await settle(p);
-    const names = (await p.locator(".things button").allTextContents()).filter((n) => n !== "Bench lamp");
+    // the lamp and the flags switch in place
+    const names = (await p.locator(".things button:not([data-flag])").allTextContents()).filter((n) => n !== "Bench lamp");
     check("a button for every item", names.length >= 20, names.length);
     if (!(await pose(p))) console.log("skip  exact camera return (no window.__room)");
     const methods = {
@@ -383,6 +385,174 @@ const groups = {
       }
       await close(p);
     }
+  },
+
+  // the hint, the flags, the sound switch, and contrast of the small print
+  async extras() {
+    const spy = "window.__audio=[];const A=window.AudioContext;window.AudioContext=class extends A{constructor(){super();window.__audio.push(this)}}";
+    let p = await open("/?debug", { init: spy });
+    await ready(p);
+    const hint = p.locator(".hint:not([data-gone]) p");
+    await hint.waitFor({ timeout: 8000 }).catch(() => {});
+    check("hint on the first visit, as a status", (await hint.textContent().catch(() => "")) === "Drag to look around. Click anything." && (await p.getAttribute(".hint", "role")) === "status");
+    check("flag counter hidden before the first find", (await p.locator(".flags .count").count()) === 0 && (await p.locator(".things button[data-flag]").count()) === 3);
+    await p.mouse.click(700, 120);
+    await settle(p, 800);
+    check("hint leaves after a click", (await hint.count()) === 0);
+    check("no audio before the switch is pressed", (await p.evaluate(() => window.__audio.length)) === 0);
+    const sound = p.locator('button[aria-label="Sound"]');
+    check("sound starts off", (await sound.getAttribute("aria-pressed")) === "false");
+    await sound.click();
+    await settle(p, 800);
+    check("sound on: one running context", (await sound.getAttribute("aria-pressed")) === "true" && (await p.evaluate(() => window.__audio.length === 1 && window.__audio[0].state === "running")));
+    await sound.click();
+    await settle(p, 500);
+    check("sound off: context closed", (await p.evaluate(() => window.__audio[0].state)) === "closed");
+
+    const flag = (i) => p.locator(".things button[data-flag]").nth(i);
+    for (let i = 0; i < 3; i++) {
+      await flag(i).focus();
+      await settle(p, 1200);
+      await p.keyboard.press("Enter");
+      await settle(p, 300);
+      const notice = await p.locator('.flags [role="status"]').textContent();
+      if (i === 2) check("the last flag says so", notice.includes("All 3 flags found"), notice);
+      check(`flag ${i + 1} found by keyboard`, /Captured flag\{[a-z_]+\}/.test(notice) && (await p.textContent(".flags .count")) === `Flags ${i + 1} of 3` && (await hash(p)) === "", notice);
+    }
+    // and with the pointer, on the object itself
+    let clicked = 0;
+    for (let i = 0; i < 3; i++) {
+      await flag(i).focus();
+      await settle(p, 1300);
+      const at = await p.evaluate((id) => window.__room.rectOfItem(id)?.toJSON(), `flag-${i + 1}`);
+      await p.evaluate(() => document.activeElement.blur());
+      await settle(p, 200);
+      if (!at) continue;
+      await p.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+      await settle(p, 400);
+      if ((await p.locator('.flags [role="status"]').textContent()).includes(["deny_by_default", "keep_the_evidence", "check_the_input"][i])) clicked++;
+    }
+    check("each flag can be clicked in the room", clicked === 3 && (await hash(p)) === "", clicked);
+    check("end note in the terminal", (await p.locator(".output").textContent()).includes("All 3 flags found"));
+    await p.reload();
+    await ready(p);
+    await settle(p, 1500);
+    check("flags are remembered, the hint is not repeated", (await p.textContent(".flags .count")) === "Flags 3 of 3" && (await hint.count()) === 0);
+    await header(p, "skills");
+    await p.waitForSelector('[data-screen="laptop"][data-docked]');
+    await p.fill("#terminal-input", "flags");
+    await p.press("#terminal-input", "Enter");
+    check("terminal lists the flags", (await p.locator(".output").textContent()).includes("flag{keep_the_evidence}"));
+    check("extras: clean", !p.errors.length, p.errors);
+    await close(p);
+
+    p = await open("/", { init: "localStorage.setItem('flags','{\"x\":1}')" });
+    await ready(p);
+    await settle(p, 800);
+    check("bad stored flags are ignored", (await p.locator(".flags .count").count()) === 0 && !p.errors.length, p.errors);
+    await close(p);
+    p = await open("/#library");
+    await ready(p);
+    await settle(p, 1500);
+    check("no hint on a direct item link", (await p.locator(".hint p").count()) === 0);
+    await close(p);
+
+    for (const [width, height] of [[1440, 900], [390, 844], [844, 390], [360, 800]]) {
+      const touch = width < 1000;
+      p = await open("/?debug", { width, height, hasTouch: touch, isMobile: touch, init: "localStorage.setItem('flags','[\"flag-1\"]')" });
+      await ready(p);
+      await p.locator(".hint:not([data-gone]) p").waitFor({ timeout: 8000 }).catch(() => {});
+      await settle(p, 600);
+      const free = await p.evaluate(() => {
+        const rect = (e) => e.getBoundingClientRect();
+        const hit = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        const hint = rect(document.querySelector(".hint p"));
+        const controls = [...document.querySelectorAll(".controls button")].map(rect);
+        return {
+          covers: ["projects", "news"].filter((id) => hit(hint, window.__room.rectOfItem(id))),
+          onControls: controls.some((c) => hit(c, hint)),
+          outside: controls.some((c) => c.left < 0 || c.right > innerWidth),
+          rows: new Set(controls.map((c) => Math.round(c.top))).size,
+        };
+      });
+      check(`${width}x${height}: hint clear of monitor and news, controls in one row`, !free.covers.length && !free.onControls && !free.outside && free.rows === 1, free);
+      await p.screenshot({ path: `${SHOTS}/${width}x${height}-extras.png` }).catch(() => {});
+      for (const id of ["book-cra-copilot", "award-google-cyber", "hardware", "board", "projects", "contact"]) {
+        await p.evaluate((id) => {
+          history.pushState(null, "", `?debug#${id}`);
+          dispatchEvent(new PopStateEvent("popstate"));
+        }, id);
+        await settle(p, 2600);
+        const overlap = await p.evaluate((id) => {
+          const rect = (s) => document.querySelector(s)?.getBoundingClientRect();
+          const hit = (a, b) => a && b && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+          const back = rect(".back");
+          const docked = document.querySelector('[data-docked]:not([data-docked="full"])')?.getBoundingClientRect();
+          const caption = rect(".caption");
+          return {
+            backOnScreen: !!hit(back, docked),
+            captionOnControls: [...document.querySelectorAll(".controls button")].some((c) => hit(caption, c.getBoundingClientRect())),
+            captionOnBack: !!hit(caption, back),
+          };
+        }, id);
+        check(`${width}x${height} ${id}: Back and caption collide with nothing`, !Object.values(overlap).some(Boolean), overlap);
+      }
+      await close(p);
+    }
+  },
+
+  // computed contrast of the small print: at least 4.5 to 1
+  async contrast() {
+    const measure = (p, root) =>
+      p.evaluate((root) => {
+        const rgb = (s) => s.match(/[\d.]+/g).map(Number);
+        const lum = (c) => c.slice(0, 3).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const behind = (e) => {
+          for (; e; e = e.parentElement) {
+            const c = rgb(getComputedStyle(e).backgroundColor);
+            if ((c[3] ?? 1) > 0.99) return c;
+          }
+          return [16, 26, 46];
+        };
+        const texts = [...document.querySelectorAll(`${root}, ${root} *`)].filter(
+          (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && e.checkVisibility({ visibilityProperty: true }) && !e.closest('[aria-disabled="true"], .sr'),
+        );
+        const low = [];
+        for (const e of texts) {
+          const [a, b] = [lum(rgb(getComputedStyle(e).color)), lum(behind(e))].sort((x, y) => y - x);
+          const ratio = (a + 0.05) / (b + 0.05);
+          if (ratio < 4.5) low.push(`${e.textContent.trim().slice(0, 30)}: ${ratio.toFixed(2)}`);
+        }
+        return { count: texts.length, low };
+      }, root);
+    const p = await open("/", { init: "localStorage.setItem('flags','[\"flag-1\"]')" });
+    await ready(p);
+    const report = async (name, root) => {
+      const r = await measure(p, root);
+      check(`contrast ${name} (${r.count} texts)`, r.count > 0 && !r.low.length, r.low);
+    };
+    await report("header", ".bar");
+    await report("hint and counter", ".hint, .flags");
+    await header(p, "news");
+    await p.waitForSelector('[data-screen="news"][data-docked]');
+    await settle(p, 1000);
+    await report("news list", '[data-screen="news"]');
+    await header(p, "about");
+    await p.waitForSelector('[data-screen="notebook"][data-docked]');
+    for (let i = 0; i < 4; i++) {
+      await settle(p, 500);
+      await report(`notebook page ${i + 1}`, '[data-screen="notebook"]');
+      if (i < 3) await p.locator('[data-screen="notebook"] .turn button', { hasText: "Next" }).click();
+    }
+    for (const id of ["book-cra-copilot", "award-google-cyber", "board"]) {
+      await p.evaluate((id) => {
+        history.pushState(null, "", `#${id}`);
+        dispatchEvent(new PopStateEvent("popstate"));
+      }, id);
+      await p.locator(".caption").waitFor();
+      await report(`caption ${id}`, ".caption");
+    }
+    await close(p);
   },
 
   async motion() {

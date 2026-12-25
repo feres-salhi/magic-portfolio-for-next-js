@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CV } from "@/content/profile";
-import { setState, useWorkspace } from "@/state/store";
+import { ALL_FOUND, FLAGS } from "@/state/flags";
+import { getState, setState, useWorkspace } from "@/state/store";
 import { enter, openProject, reducedMotion, SECTIONS, setView } from "./nav";
+import { FLAG_EVENT } from "./game";
 import { complete, type Line, run, type TermData } from "./shell";
 
 const prompt = (cwd: string) => `fares@workspace:~${cwd ? `/${cwd}` : ""}$`;
@@ -14,8 +16,10 @@ type Entry = Line & { cmd?: string };
 
 const Prompt = ({ cwd }: { cwd: string }) => <span className="ps1">{prompt(cwd)}</span>;
 
-export function Terminal({ data: content }: { data: Omit<TermData, "sections"> }) {
-  const data: TermData = { ...content, sections: SECTIONS };
+export function Terminal({ data: content }: { data: Omit<TermData, "sections" | "flags"> }) {
+  const found = useWorkspace((s) => s.flags);
+  const flags = FLAGS.map((f) => ({ text: f.text, hint: f.hint, found: found.includes(f.id) }));
+  const data: TermData = { ...content, sections: SECTIONS, flags };
   const intro = INTRO.map((cmd) => ({ cmd, out: run(cmd, "", data).lines }));
   const finished = (): Entry[] => intro.flatMap((s) => [{ text: s.cmd, cmd: "" }, ...s.out]);
 
@@ -33,6 +37,18 @@ export function Terminal({ data: content }: { data: Omit<TermData, "sections"> }
   const mode = useWorkspace((s) => s.mode);
 
   const toEnd = () => requestAnimationFrame(() => scroller.current?.scrollTo(0, scroller.current.scrollHeight));
+
+  // the last flag also leaves a note here
+  useEffect(() => {
+    const note = (e: Event) => {
+      if ((e as CustomEvent<{ fresh: boolean }>).detail.fresh && getState().flags.length === FLAGS.length) {
+        setLog((l) => [...l, { text: ALL_FOUND }].slice(-200));
+        toEnd();
+      }
+    };
+    addEventListener(FLAG_EVENT, note);
+    return () => removeEventListener(FLAG_EVENT, note);
+  }, []);
 
   // In the room the two commands are typed when the laptop screen docks; the text view shows the result.
   useEffect(() => {

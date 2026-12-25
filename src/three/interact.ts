@@ -11,6 +11,7 @@ import {
   Vector2,
   Vector3,
 } from "three";
+import { FLAGS, flagById } from "../state/flags";
 import { ITEMS, LAMP } from "../state/items";
 import type { WorkspaceState } from "../state/store";
 import type { Face } from "./camera";
@@ -29,14 +30,16 @@ export interface Thing {
   quad: Vector3[];
 }
 
-const MOVABLE = /^(monitor|news|phone|notebook)$|^(book|award)_/;
+const MOVABLE = /^(monitor|news|phone|notebook)$|^(book|award)_|^flag_\d$/;
+/** what a captured flag turns */
+const CAPTURED = 0x5be39a;
 const PULSE = new Set(["projects", "news", "skills", "contact", "about"]);
 const PAD = 0.05;
 
 export function findThings(room: Room): Map<string, Thing> {
   const things = new Map<string, Thing>();
   room.scene.updateMatrixWorld(true);
-  for (const item of [...ITEMS, LAMP]) {
+  for (const item of [...ITEMS, LAMP, ...FLAGS]) {
     const node = room.nodes.get(item.node);
     const { w, h } = node?.userData ?? {};
     if (!node || !(w > 0) || !(h > 0)) {
@@ -122,6 +125,9 @@ export function createProps(room: Room, things: Map<string, Thing>) {
       out: toLocal && normal.clone().applyQuaternion(toLocal),
       hover: 0,
       slide: 0,
+      /** undefined until the first look at the state: an old capture does not hop again */
+      captured: undefined as boolean | undefined,
+      hop: 1,
     };
   });
 
@@ -193,14 +199,37 @@ export function createProps(room: Room, things: Map<string, Thing>) {
           moving ||= p.slide !== slide;
           changed = true;
         }
-        const strength = Math.max(p.hover * 0.9, pulsing ? 0.2 + 0.2 * Math.sin(clock * 2.6) : 0);
+        if (flagById(id)) {
+          const captured = state.flags.includes(id);
+          if (captured && !p.captured) {
+            if (p.captured === false && !reduced) p.hop = 0;
+            // the flags share one material in the file
+            p.body?.traverse((o) => {
+              if (!(o instanceof Mesh)) return;
+              const material = (o.material as MeshBasicMaterial).clone();
+              material.color.set(CAPTURED);
+              disposables.push(material);
+              o.material = material;
+            });
+            p.glow.material.uniforms.uColor.value.set(CAPTURED);
+            changed = true;
+          }
+          p.captured = captured;
+        }
+        let hop = 0;
+        if (p.hop < 1) {
+          p.hop = Math.min(1, p.hop + dt / 0.7);
+          hop = Math.sin(p.hop * Math.PI) * 0.05;
+          moving = changed = true;
+        }
+        const strength = Math.max(p.hover * 0.9, p.captured ? 0.5 : 0, pulsing ? 0.2 + 0.2 * Math.sin(clock * 2.6) : 0);
         if (pulsing) ambient ||= inView(face.p, camera);
         if (strength !== strengthNow.value) {
           strengthNow.value = strength;
           p.glow.visible = strength > 0;
           changed = true;
         }
-        const lift = p.hover * 0.012;
+        const lift = p.hover * 0.012 + hop;
         p.glow.position.copy(p.glowRest).addScaledVector(p.normal, p.slide);
         if (p.body) {
           p.body.position.copy(p.rest!).addScaledVector(p.up!, lift).addScaledVector(p.out!, p.slide);

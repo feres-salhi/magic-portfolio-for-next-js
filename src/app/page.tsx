@@ -20,7 +20,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 const google = achievements.find((a) => a.id === "google-cyber")!.link!;
 
-const terminalData: Omit<TermData, "sections"> = {
+const terminalData: Omit<TermData, "sections" | "flags"> = {
   name: person.name,
   role: `${person.role}, ${person.employer}`,
   city: person.city,

@@ -10,6 +10,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from "three";
+import { flagById } from "../state/flags";
 import { itemById } from "../state/items";
 import { getState, setState, subscribe } from "../state/store";
 import { type Controller, createController } from "./camera";
@@ -73,7 +74,7 @@ const KEYS: Record<string, [turn: number, walk: number]> = {
   ArrowDown: [0, -1],
   KeyS: [0, -1],
 };
-/** a hit on a group box gives way to what stands inside it */
+/** a hit on a group box gives way to what stands inside it (a flag only if it really is inside) */
 const GROUPS = new Set(["library", "achievements", "hardware"]);
 const inGroup = (id: string) => id.startsWith("book-") || id.startsWith("award-") || id === "lamp";
 
@@ -306,11 +307,17 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       ndc.set(((x - offset.x) / width) * 2 - 1, 1 - ((y - offset.y) / height) * 2);
       raycaster.setFromCamera(ndc, camera);
       const found = raycaster.intersectObjects(hits, true).map((i) => owner(i.object)!.id);
-      if (found.length) return (GROUPS.has(found[0]) && found.find(inGroup)) || found[0];
+      if (found.length) {
+        if (!GROUPS.has(found[0])) return found[0];
+        const around = new Box3().setFromPoints(all.find((t) => t.id === found[0])!.box);
+        return found.find((id) => inGroup(id) || (flagById(id) && around.containsPoint(all.find((t) => t.id === id)!.face.p))) || found[0];
+      }
       if (!touch) return null;
       let best: string | null = null;
       let nearest = Infinity;
+      // items come first: a near miss on one must not be taken by a flag
       for (const t of all) {
+        if (best && flagById(t.id)) break;
         const r = screenRect(t.box, camera, width, height);
         if (!r) continue;
         const dx = Math.abs(x - offset.x - r.x - r.width / 2);

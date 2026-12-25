@@ -8,8 +8,11 @@ import "../app/news.css";
 export function NewsPause() {
   const paused = useWorkspace((s) => s.newsPaused);
   return (
-    <button type="button" className="newsPause" aria-pressed={paused} onClick={() => setState({ newsPaused: !paused })}>
-      Pause moving news
+    <button type="button" className="newsPause" aria-label="Pause news" title="Pause news" aria-pressed={paused} onClick={() => setState({ newsPaused: !paused })}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path d="M9 5v14M15 5v14" />
+      </svg>
+      <span className="word">Pause news</span>
     </button>
   );
 }

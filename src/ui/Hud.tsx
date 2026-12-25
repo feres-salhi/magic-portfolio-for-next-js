@@ -6,12 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { diagrams } from "@/content/diagrams";
 import { achievements } from "@/content/profile";
 import { bySlug, workHref } from "@/content/projects";
+import { flagById, FLAGS } from "@/state/flags";
 import { itemById, ITEMS, LAMP } from "@/state/items";
 import { getState, setState, subscribe, useWorkspace } from "@/state/store";
+import { Flags, Hint, SoundButton, useSound } from "./Extras";
+import { capture } from "./game";
 import { enter, exitFocus, openProject, restoring, returnFocus, three } from "./nav";
 import { NewsPause } from "./News";
 
-const label = (id: string) => (id === LAMP.id ? LAMP.label : itemById(id)?.label);
+const label = (id: string) => (id === LAMP.id ? LAMP.label : (itemById(id) ?? flagById(id))?.label);
 
 function Caption({ id }: { id: string }) {
   if (id === "library") return <p>One book per project. Choose a book to read its write-up.</p>;
@@ -109,13 +112,15 @@ function Tag({ keyboard }: { keyboard: React.RefObject<string | null> }) {
 function RoomItems({ keyboard }: { keyboard: React.RefObject<string | null> }) {
   const focus = useWorkspace((s) => s.focus);
   const lampOn = useWorkspace((s) => s.lampOn);
-  const button = (id: string, text: string) => (
+  const found = useWorkspace((s) => s.flags);
+  const button = (id: string, text: string, press = () => enter(id)) => (
     <li key={id}>
       <button
         type="button"
         aria-current={focus === id ? "true" : undefined}
         aria-pressed={id === LAMP.id ? lampOn : undefined}
-        onClick={() => (id === LAMP.id ? setState({ lampOn: !lampOn }) : enter(id))}
+        data-flag={flagById(id) ? "" : undefined}
+        onClick={press}
         onFocus={(e) => {
           if (!e.currentTarget.matches(":focus-visible")) return;
           keyboard.current = id;
@@ -135,7 +140,8 @@ function RoomItems({ keyboard }: { keyboard: React.RefObject<string | null> }) {
     <nav className="things" aria-label="Things in the room">
       <ul>
         {ITEMS.map((i) => button(i.id, i.label))}
-        {button(LAMP.id, LAMP.label)}
+        {button(LAMP.id, LAMP.label, () => setState({ lampOn: !lampOn }))}
+        {FLAGS.map((f) => button(f.id, found.includes(f.id) ? `${f.label}, captured` : f.label, () => capture(f.id)))}
       </ul>
     </nav>
   );
@@ -149,6 +155,7 @@ export function Hud() {
   const backButton = useRef<HTMLButtonElement>(null);
   const last = useRef<string | null>(null);
   const [lit, setLit] = useState(false);
+  const [sound, toggleSound] = useSound();
 
   useEffect(() => {
     if (focus) last.current = focus;
@@ -169,6 +176,7 @@ export function Hud() {
 
   return (
     <>
+      <Hint />
       {focus && (
         <button ref={backButton} type="button" className="back" onClick={exitFocus}>
           Back to room
@@ -177,14 +185,21 @@ export function Hud() {
       {ready && (
         <>
           <RoomItems keyboard={keyboard} />
-          {!focus && (
-            <div className="controls" role="group" aria-label="Look around">
-              <Control name="Turn left" icon="left" onClick={() => three.current?.turn(-1)} />
-              <Control name="Reset view" icon="reset" onClick={() => three.current?.reset()} />
-              <Control name="Turn right" icon="right" onClick={() => three.current?.turn(1)} />
-              <NewsPause />
+          {/* in a focused view only the switch for running sound stays */}
+          {(!focus || sound) && (
+            <div className="controls" role="group" aria-label={focus ? "Sound" : "Look around"}>
+              {!focus && (
+                <>
+                  <Control name="Turn left" icon="left" onClick={() => three.current?.turn(-1)} />
+                  <Control name="Reset view" icon="reset" onClick={() => three.current?.reset()} />
+                  <Control name="Turn right" icon="right" onClick={() => three.current?.turn(1)} />
+                  <NewsPause />
+                </>
+              )}
+              <SoundButton on={sound} onClick={toggleSound} />
             </div>
           )}
+          <Flags />
           <Tag keyboard={keyboard} />
         </>
       )}

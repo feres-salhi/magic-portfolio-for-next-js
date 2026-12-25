@@ -130,7 +130,7 @@ button:hover { border-color: var(--paper); }
 .controls { position: fixed; z-index: 4; right: max(8px, var(--safe-r)); bottom: max(8px, var(--safe-b)); display: flex; gap: 6px; }
 .controls button { display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 4px 8px; background: var(--graphite); }
 .controls svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.caption { position: fixed; z-index: 4; left: 50%; translate: -50% 0; bottom: calc(max(8px, var(--safe-b)) + 52px); width: max-content; max-width: min(720px, calc(100vw - 16px)); max-height: 30dvh; overflow: auto; padding: 8px 14px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 4px; font-size: 14px; line-height: 1.5; text-align: center; }
+.caption { position: fixed; z-index: 4; left: 50%; translate: -50% 0; bottom: calc(max(8px, var(--safe-b)) + 60px); width: max-content; max-width: min(720px, calc(100vw - 16px)); max-height: 30dvh; overflow: auto; padding: 8px 14px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 4px; font-size: 14px; line-height: 1.5; text-align: center; }
 .caption strong { font-size: 15px; }
 .caption a, .caption button { display: inline-block; min-height: 32px; padding-block: 4px; }
 .caption button { padding-inline: 10px; }
@@ -141,9 +141,28 @@ button:hover { border-color: var(--paper); }
 .tag[data-ring] { outline: 2px solid var(--paper); outline-offset: 3px; border-radius: 4px; box-shadow: 0 0 0 8px rgb(16 26 46 / 0.7); }
 .tag span { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; white-space: nowrap; padding: 3px 10px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 2px; font-size: 14px; font-weight: 700; }
 .tag[data-low] span { bottom: auto; top: calc(100% + 10px); }
+.controls button { grid-auto-flow: column; gap: 6px; }
+.controls .word, .newsPause .word { font-size: 14px; }
+.newsPause svg { display: none; }
+.controls .newsPause svg { display: block; }
+.controls button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--graphite); }
+/* narrow: icons only, the names stay for screen readers and as tooltips */
+@media (max-width: 599px) {
+  .controls .word { display: none; }
+}
+/* over the desk, never over the monitor or the news screen */
+.hint { position: fixed; z-index: 4; left: max(8px, var(--safe-l)); bottom: max(8px, var(--safe-b)); pointer-events: none; opacity: 1; transition: opacity 0.4s; }
+.hint[data-gone] { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; }
+.hint p, .flags p { padding: 8px 14px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 4px; font-size: 14px; line-height: 1.4; }
+.flags { position: fixed; z-index: 5; top: calc(var(--bar) + 8px); right: max(8px, var(--safe-r)); display: grid; gap: 6px; justify-items: end; max-width: min(360px, calc(100vw - 160px)); pointer-events: none; overflow-wrap: anywhere; }
+.flags .count { font-weight: 700; }
+@media (max-width: 599px) {
+  .hint { left: 50%; translate: -50% 0; bottom: calc(max(8px, var(--safe-b)) + 60px); width: max-content; max-width: calc(100vw - 16px); }
+}
+
 /* reachable by keyboard and screen readers; the Tag shows where the focus is */
 .things { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-:root:has([data-docked="full"]) :is(.controls, .things, .tag) { visibility: hidden; }
+:root:has([data-docked="full"]) :is(.controls, .things, .tag, .flags .count) { visibility: hidden; }
 @media (pointer: coarse) {
   .controls button, .back { min-width: 44px; min-height: 44px; }
 }
@@ -324,7 +343,7 @@ html:has(.paper) .bar :focus-visible { outline-color: var(--paper); }
 .next { border-top: 1px solid #b4bdc9; padding-top: 24px; }
 
 @media (prefers-reduced-motion: reduce) {
-  *:not(.room, .poster), *::before { transition: none !important; }
+  *:not(.room, .poster, .hint), *::before { transition: none !important; }
 }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }

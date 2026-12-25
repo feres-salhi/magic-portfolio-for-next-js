@@ -13,6 +13,8 @@ export interface WorkspaceState {
   hovered: string | null;
   openProject: string | null;
   lampOn: boolean;
+  /** ids of the captured flags (see flags.ts) */
+  flags: readonly string[];
   /** the visitor stopped the moving news text */
   newsPaused: boolean;
 }
@@ -25,6 +27,7 @@ const initial: WorkspaceState = {
   hovered: null,
   openProject: null,
   lampOn: false,
+  flags: [],
   newsPaused: false,
 };
 

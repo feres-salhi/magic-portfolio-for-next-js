@@ -9,6 +9,7 @@ export interface TermData {
   contacts: { label: string; href: string }[];
   verify: { label: string; href: string };
   sections: readonly string[];
+  flags: { text: string; hint: string; found: boolean }[];
 }
 export interface Line {
   text: string;
@@ -43,6 +44,7 @@ const HELP: [string, string][] = [
   ["go <section>", "jump to a section"],
   ["lamp on|off", "the bench lamp (3D view)"],
   ["view text|3d", "switch the view"],
+  ["flags", "the hidden flags you found"],
   ["clear", "empty the screen"],
 ];
 export const COMMANDS = HELP.map(([c]) => c.split(" ")[0]);
@@ -145,6 +147,15 @@ export function run(input: string, cwd: string, d: TermData): Result {
       return arg === "text" || arg === "3d"
         ? out([`Switching to the ${arg} view.`], { type: "view", view: arg })
         : out(["view: say text or 3d"]);
+    case "flags": {
+      const found = d.flags.filter((f) => f.found);
+      const missing = d.flags.find((f) => !f.found);
+      return out([
+        `Flags ${found.length} of ${d.flags.length}`,
+        ...found.map((f) => f.text),
+        missing ? `Hint: ${missing.hint}` : "All flags found. Thanks for looking this closely.",
+      ]);
+    }
     case "clear":
       return out([], { type: "clear" });
     default:
