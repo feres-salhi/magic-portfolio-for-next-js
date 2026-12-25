@@ -109,7 +109,7 @@ export function createNewsScreen(
     const compact = W < 220;
     const pad = Math.max(5, W * 0.045);
     const small = Math.max(9, W * 0.042);
-    const head = Math.round(small * (compact ? 1.6 : 2.1));
+    const head = Math.round(small * (compact ? 1.4 : 2.1));
     ctx.fillStyle = PAPER;
     ctx.fillRect(0, 0, W, height);
     ctx.fillStyle = MIDNIGHT;
@@ -132,10 +132,11 @@ export function createNewsScreen(
 
     ctx.fillStyle = MIDNIGHT;
     const headline = Math.max(13, Math.round(W * 0.08));
-    const leading = headline * 1.1;
-    const foot = small * 1.5;
-    const top = head + pad * 0.4;
-    const room = height - top - foot - pad * 0.3;
+    const leading = headline * (compact ? 1 : 1.1);
+    const foot = small * (compact ? 1.2 : 1.5);
+    const air = compact ? 0 : pad;
+    const top = head + air * 0.4;
+    const room = height - top - foot - air * 0.3;
     if (!item) {
       font(ctx, 800, headline * 1.6, SANS, "condensed");
       ctx.fillText("News", pad, top + headline);
@@ -154,7 +155,7 @@ export function createNewsScreen(
     lines.forEach((line, i) => ctx.fillText(line, pad, first + i * leading));
     ctx.fillStyle = "#3a4557";
     font(ctx, 400, small, MONO);
-    ctx.fillText(`${item.source} · ${when}`, pad, height - foot / 2 - pad * 0.3, W - 2 * pad);
+    ctx.fillText(`${item.source} · ${when}`, pad, height - foot / 2 - (compact ? 1 : pad * 0.3), W - 2 * pad);
   }
 
   /** One long strip, cut into equal textures of at most 4096 px. Uploaded once, then only moved. */

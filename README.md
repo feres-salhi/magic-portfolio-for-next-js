@@ -1,6 +1,6 @@
 # faressalhi.com
 
-Portfolio of Fares Salhi: a baked 3D room behind server-rendered pages. The content is ordinary HTML; the room is optional.
+Portfolio of Fares Salhi: a full-screen 3D room the visitor can move around in. All content is also ordinary HTML; the room is optional.
 
 ## Commands
 
@@ -18,7 +18,10 @@ Portfolio of Fares Salhi: a baked 3D room behind server-rendered pages. The cont
     src/state/       the few values both sides share
     src/app/         routes: /, /about, /work, /work/[slug]
     public/scene/    the baked model and textures
+    api/             /api/news: headlines from a fixed list of feeds
+    pipeline/room/   builds and bakes the room in Blender
     scripts/         CSP step and local preview server
+    tests/           browser checks
 
 The content security policy is written per page by `scripts/csp.mjs`, because the inline scripts differ between pages. Other headers and redirects are in `vercel.json`. Do not add `script-src` there: the two policies would intersect and block the hashed scripts.
 

@@ -42,7 +42,7 @@ async function atlasTexture(url: string, renderer: WebGLRenderer, signal: AbortS
   const tex = new Texture(bitmap);
   tex.flipY = false; // glTF UV origin
   tex.colorSpace = SRGBColorSpace; // the bake is sRGB encoded, the GPU decodes it
-  tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  tex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   tex.needsUpdate = true;
   return tex;
 }

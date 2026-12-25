@@ -61,6 +61,9 @@ export default function Home() {
       <JsonLd data={profilePage} />
       <Header />
       <div className="poster" aria-hidden="true" />
+      <div className="loading">
+        <p>The 3D room is loading. The text view is ready now.</p>
+      </div>
       <Stage />
       <main id="main" tabIndex={-1} className="tour">
         <section id="arrival" aria-labelledby="arrival-title">

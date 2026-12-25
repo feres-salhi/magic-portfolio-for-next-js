@@ -121,6 +121,7 @@ def denoise(a, tmp):
     nt.nodes.clear()
     i, d, c = (nt.nodes.new(t) for t in ("CompositorNodeImage", "CompositorNodeDenoise", "CompositorNodeComposite"))
     i.image = bpy.data.images.load(src.filepath_raw)
+    i.image.name = os.path.basename(src.filepath_raw)
     i.image.colorspace_settings.name = "Non-Color"
     d.use_hdr = True
     nt.links.new(i.outputs[0], d.inputs[0])
@@ -136,7 +137,11 @@ def denoise(a, tmp):
     scene.use_nodes = False
     res = bpy.data.images.load(r.filepath)
     res.colorspace_settings.name = "Non-Color"
-    return pixels(res)
+    out = pixels(res)
+    nt.nodes.clear()
+    for used in (src, res, bpy.data.images[os.path.basename(src.filepath_raw)]):
+        bpy.data.images.remove(used)
+    return out
 
 
 def step_bake(atlas, size, samples, out):
@@ -216,6 +221,8 @@ def step_bake(atlas, size, samples, out):
         dst.filepath_raw = os.path.join(out, f"{atlas}-{group}.png")
         dst.file_format = "PNG"
         dst.save()
+        bpy.data.images.remove(dst)
+        del light, emit, L, n, e, px  # gigabytes at 4096, and the next light is slow to bake
         report[group] = round(S, 4)
     json.dump(report, open(os.path.join(out, f"{atlas}.json"), "w"))
     print("BAKED", atlas, report, "coverage", round(float(covered.mean()), 3))

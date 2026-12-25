@@ -158,13 +158,17 @@ button:hover { border-color: var(--paper); }
   .controls .word { display: none; }
 }
 /* over the desk, never over the monitor or the news screen */
-.hint { position: fixed; z-index: 4; left: max(8px, var(--safe-l)); bottom: max(8px, var(--safe-b)); pointer-events: none; opacity: 1; transition: opacity 0.4s; }
+.hint, .loading { position: fixed; z-index: 4; left: max(8px, var(--safe-l)); bottom: max(8px, var(--safe-b)); pointer-events: none; opacity: 1; transition: opacity 0.4s; }
+/* only when the room takes a while */
+.loading { display: none; animation: late 0.8s steps(1, start) backwards; }
+:root[data-view="3d"]:not([data-ready]) .loading { display: block; }
+@keyframes late { from, 99% { visibility: hidden; } }
 .hint[data-gone] { opacity: 0; visibility: hidden; transition: opacity 0.4s, visibility 0s 0.4s; }
-.hint p, .flags p { padding: 8px 14px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 4px; font-size: 14px; line-height: 1.4; }
+.hint p, .loading p, .flags p { padding: 8px 14px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 4px; font-size: 14px; line-height: 1.4; }
 .flags { position: fixed; z-index: 5; top: calc(var(--bar) + 8px); right: max(8px, var(--safe-r)); display: grid; gap: 6px; justify-items: end; max-width: min(360px, calc(100vw - 160px)); pointer-events: none; overflow-wrap: anywhere; }
 .flags .count { font-weight: 700; }
 @media (max-width: 599px) {
-  .hint { left: 50%; translate: -50% 0; bottom: calc(max(8px, var(--safe-b)) + 60px); width: max-content; max-width: calc(100vw - 16px); }
+  .hint, .loading { left: 50%; translate: -50% 0; bottom: calc(max(8px, var(--safe-b)) + 60px); width: max-content; max-width: calc(100vw - 16px); }
 }
 
 /* reachable by keyboard and screen readers; the Tag shows where the focus is */

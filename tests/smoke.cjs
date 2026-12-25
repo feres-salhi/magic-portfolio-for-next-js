@@ -17,7 +17,7 @@ const check = (name, ok, got = "") => {
 };
 
 let browser;
-const open = async (path = "/", { width = 1440, height = 900, init, route, ...ctx } = {}) => {
+const open = async (path = "/", { width = 1440, height = 900, init, route, delay, ...ctx } = {}) => {
   const context = await browser.newContext({ viewport: { width, height }, ...ctx });
   if (init) await context.addInitScript(init);
   const page = await context.newPage();
@@ -26,7 +26,7 @@ const open = async (path = "/", { width = 1440, height = 900, init, route, ...ct
   page.on("pageerror", (e) => page.errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && page.errors.push(`${m.text()} ${m.location().url}`));
   page.on("request", (r) => !/^(blob|data):/.test(r.url()) && !r.url().startsWith(BASE) && page.foreign.push(r.url()));
-  if (route) await page.route(route, (r) => r.fulfill({ status: 404, body: "" }));
+  if (route) await page.route(route, (r) => (delay ? settle(page, delay).then(() => r.continue()) : r.fulfill({ status: 404, body: "" })));
   await page.goto(BASE + path);
   return page;
 };
@@ -424,6 +424,14 @@ const groups = {
     await settle(p, 800);
     check("to text shows the same section", await p.evaluate(() => Math.abs(document.getElementById("achievements").getBoundingClientRect().top) < 120));
     check("text view: clean", !p.errors.length, p.errors);
+    await close(p);
+
+    // a slow room says so, and stops saying so
+    p = await open("/", { route: "**/scene/room.glb", delay: 2500 });
+    await settle(p, 1600);
+    const slow = await p.locator(".loading").isVisible();
+    await ready(p);
+    check("loading message while the room is slow", slow && !(await p.locator(".loading").isVisible()));
     await close(p);
 
     // fallbacks: the projects must stay readable
