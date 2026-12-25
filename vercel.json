@@ -1,10 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
   "buildCommand": "npm run build",
-  "outputDirectory": "out",
-  "cleanUrls": true,
-  "functions": { "api/news.mjs": { "maxDuration": 15 } },
+  "functions": {
+    "api/news.mjs": {
+      "maxDuration": 15
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
@@ -15,15 +16,23 @@
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()" }
       ]
-    },
-    {
-      "source": "/_next/static/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ],
   "redirects": [
-    { "source": "/blog", "destination": "/work", "permanent": true },
-    { "source": "/blog/:path*", "destination": "/work", "permanent": true },
-    { "source": "/gallery", "destination": "/work", "permanent": true }
+    {
+      "source": "/blog",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/blog/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/gallery",
+      "destination": "/work",
+      "permanent": true
+    }
   ]
 }
