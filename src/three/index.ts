@@ -74,6 +74,8 @@ const KEYS: Record<string, [turn: number, walk: number]> = {
   ArrowDown: [0, -1],
   KeyS: [0, -1],
 };
+const scrolls = (el: Element | null): boolean =>
+  !!el && ((el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) || scrolls(el.parentElement));
 /** a hit on a group box gives way to what stands inside it (a flag only if it really is inside) */
 const GROUPS = new Set(["library", "achievements", "hardware"]);
 const inGroup = (id: string) => id.startsWith("book-") || id.startsWith("award-") || id === "lamp";
@@ -339,11 +341,16 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       picked = id;
       setState({ hovered: id });
     };
+    /** Up close the generous hit box also covers the wall around the item. */
+    const beside = (id: string, x: number, y: number) => {
+      const r = toViewport(screenRect(things.get(id)!.quad, camera, width, height));
+      return !!r && (x < r.left - 24 || x > r.right + 24 || y < r.top - 24 || y > r.bottom + 24);
+    };
     const tap = (x: number, y: number, touch: boolean) => {
       const id = pick(x, y, touch);
       const focus = getState().focus;
       if (id && id !== focus) options.onActivate(id);
-      else if (!id && focus) options.onExit();
+      else if (focus && (!id || beside(focus, x, y))) options.onExit();
     };
 
     const played = () => {
@@ -454,6 +461,8 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       },
       { signal, capture: true },
     );
+    // no scroll or fling gestures from here: Chrome would swallow the next tap on a button as "stop the fling"
+    canvas.addEventListener("touchstart", (e) => e.preventDefault(), { signal, passive: false });
     canvas.addEventListener(
       "pointerdown",
       (e) => {
@@ -538,10 +547,33 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       },
       { signal },
     );
-    canvas.addEventListener(
+    // pinching out over a docked screen: unzoomed, that gesture means nothing to the browser, so only watch it
+    let spread = 0;
+    const apart = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    addEventListener(
+      "touchstart",
+      (e) => {
+        const plain = e.touches.length === 2 && (visualViewport?.scale ?? 1) <= 1.01;
+        spread = plain && (e.target as Element).closest("[data-docked]") ? apart(e) : 0;
+      },
+      { signal, passive: true },
+    );
+    addEventListener(
+      "touchmove",
+      (e) => {
+        if (!spread || e.touches.length !== 2 || apart(e) > spread * 0.8) return;
+        spread = 0;
+        if (getState().focus && getState().openProject === null) options.onExit();
+      },
+      { signal, passive: true },
+    );
+    addEventListener(
       "wheel",
       (e) => {
         if (e.ctrlKey || e.metaKey) return; // the browser's own zoom
+        // the room, what floats over it, and a docked screen where it has nothing to scroll
+        const el = e.target as Element;
+        if (el !== canvas && !el.closest(".caption, .controls, .back") && (!el.closest("[data-docked]") || scrolls(el))) return;
         e.preventDefault();
         if (skip()) return;
         const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1);

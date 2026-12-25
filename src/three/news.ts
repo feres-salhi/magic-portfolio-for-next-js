@@ -70,6 +70,7 @@ export function createNewsScreen(
   let size = { W: 0, H: 0, bar: 0, scale: 1 };
   let shown = "";
   let shownUrl = "";
+  let lastW = 0;
   let index = 0;
   let held = 0;
   let fonts = false;
@@ -130,7 +131,7 @@ export function createNewsScreen(
     ctx.fillText(item?.category ?? "News", x, head / 2 + small * 0.05, W - x - pad);
 
     ctx.fillStyle = MIDNIGHT;
-    const headline = Math.max(13, Math.round(W * 0.074));
+    const headline = Math.max(13, Math.round(W * 0.08));
     const leading = headline * 1.1;
     const foot = small * 1.5;
     const top = head + pad * 0.4;
@@ -140,6 +141,7 @@ export function createNewsScreen(
       ctx.fillText("News", pad, top + headline);
       font(ctx, 600, Math.max(10, small), SANS, "condensed");
       const note = getNews().tried ? "The news feeds cannot be reached right now." : "Headlines are loading.";
+      map.userData = { live, headline: 0 };
       wrap(note, W - 2 * pad, 3, (s) => ctx.measureText(s).width).forEach((l, i) =>
         ctx.fillText(l, pad, top + headline * 2.3 + i * Math.max(10, small) * 1.25),
       );
@@ -147,6 +149,7 @@ export function createNewsScreen(
     }
     font(ctx, 800, headline, SANS, compact ? "extra-condensed" : "condensed");
     const lines = wrap(item.title, W - 2 * pad, Math.max(1, Math.min(5, Math.floor(room / leading))), (s) => ctx.measureText(s).width);
+    map.userData = { live, headline, title: item.title }; // for tests/smoke.cjs
     const first = top + (room - lines.length * leading) / 2 + leading / 2;
     lines.forEach((line, i) => ctx.fillText(line, pad, first + i * leading));
     ctx.fillStyle = "#3a4557";
@@ -230,8 +233,10 @@ export function createNewsScreen(
   function update(dt: number, pxPerMetre: number) {
     const W = w * pxPerMetre;
     if (dead || !fonts || !(W >= 40)) return false;
-    // redraw for a real change of size only, not on every frame of a zoom
-    if (!size.W || W > size.W * 1.15 || W < size.W / 1.15) layout(W);
+    // during a zoom redraw for a real change of size only; exactly once the camera rests
+    const slack = W === lastW ? 1.02 : 1.15;
+    lastW = W;
+    if (!size.W || W > size.W * slack || W < size.W / slack) layout(W);
 
     const news = getNews();
     const reducedNow = still();

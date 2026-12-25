@@ -58,7 +58,71 @@ const pose = (p) =>
     return c ? [...c.position.toArray(), ...c.quaternion.toArray(), c.fov] : null;
   });
 
+// every item left in every way, back to the very same view; in three parts that can run side by side
+const exits = async (part) => {
+  const p = await open("/?debug", { init: () => sessionStorage.setItem("intro", "1") });
+  await ready(p);
+  await settle(p, 1200);
+  // look a little to the side first, so that "home" is not the answer by accident
+  await p.keyboard.down("ArrowRight");
+  await p.waitForTimeout(150);
+  await p.keyboard.up("ArrowRight");
+  await settle(p, 1200);
+  const from = await pose(p);
+  const ways = {
+    "Back button": () => back(p).click(),
+    Escape: () => p.keyboard.press("Escape"),
+    "browser Back": () => p.goBack(),
+    wheel: async () => { await p.mouse.move(720, 880); await p.mouse.wheel(0, 600); },
+    "empty click": async () => {
+      // a point of the room with no item under it
+      const at = await p.evaluate(() => {
+        const c = document.querySelector("canvas.room");
+        for (let y = 80; y < innerHeight - 8; y += 12)
+          for (let x = 8; x < innerWidth; x += 12) {
+            if (document.elementFromPoint(x, y) !== c) continue;
+            c.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", bubbles: true }));
+            const r = window.__room.rectOfItem(location.hash.slice(1));
+            const outside = !r || x < r.left - 30 || x > r.right + 30 || y < r.top - 30 || y > r.bottom + 30;
+            if (c.style.cursor === "default" && outside) return [x, y];
+          }
+        return null;
+      });
+      if (!at) return p.keyboard.press("Escape").then(() => "none");
+      await p.mouse.click(...at);
+    },
+  };
+  const ids = await p.evaluate(() => [...document.querySelectorAll('main [id]')].map((e) => e.id).filter((id) => window.__room.rectOfItem(id) || /^(book|award)-/.test(id)));
+  const all = [...new Set([...SECTIONS, ...ids.filter((i) => /^(book|award)-/.test(i))])];
+  const mine = all.filter((_, i) => i % 3 === part);
+  const wrong = [];
+  const noEmpty = [];
+  for (const id of mine)
+    for (const [name, leave] of Object.entries(ways)) {
+      await p.evaluate((i) => { const a = document.createElement("a"); a.href = `#${i}`; history.pushState({ item: i, pushed: true }, "", a.href); dispatchEvent(new PopStateEvent("popstate")); }, id);
+      await p.waitForFunction(() => window.__room.state().mode === "focused", null, { timeout: 5000 }).catch(() => wrong.push(`${id}: did not arrive`));
+      if ((await leave()) === "none") noEmpty.push(id);
+      const ok = await p.waitForFunction(() => window.__room.state().mode === "free", null, { timeout: 4000 }).then(() => true, () => false);
+      await p.waitForTimeout(80);
+      if (!ok || (await hash(p)) !== "") {
+        wrong.push(`${id}: ${name} did not leave`);
+        await p.keyboard.press("Escape");
+        await settle(p, 1500);
+      }
+      else if (!same(from, await pose(p))) wrong.push(`${id}: ${name} came back to another view`);
+    }
+  check(`${mine.length} of ${all.length} items x ${Object.keys(ways).length} exits return to the exact view`, all.length === 21 && !wrong.length, { n: all.length, wrong });
+  if (noEmpty.length) console.log(`note  no empty spot beside: ${noEmpty.join(", ")} (left with Escape)`);
+  check("exits: clean", !p.errors.length, p.errors);
+  await close(p);
+};
+const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+
 const groups = {
+  exits1: () => exits(0),
+  exits2: () => exits(1),
+  exits3: () => exits(2),
+
   async http() {
     const p = await open("/about");
     for (const [url, want] of [["/blog", 308], ["/blog/x", 308], ["/gallery", 308], ["/nope", 404]]) {
@@ -553,6 +617,227 @@ const groups = {
       await report(`caption ${id}`, ".caption");
     }
     await close(p);
+  },
+
+  // the camera: exact return from every exit, interruption, full turns, touch, sizes in the home view
+  async camera() {
+    let p = await open("/?debug", { init: () => sessionStorage.setItem("intro", "1") });
+    await ready(p);
+    await settle(p, 1200);
+    const box = (id) => p.evaluate((i) => { const r = window.__room.rectOfItem(i); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width }; }, id);
+    const monitor = await box("projects");
+    check("monitor at least 20% of the width at 1440x900", monitor.w >= 288, monitor.w);
+
+    const from = await pose(p);
+
+    // change the goal in mid-flight, twice: no step in position, no sudden change of speed
+    const path = await p.evaluate(async () => {
+      const out = [];
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      let on = true;
+      const f = (t) => { const { position: a, quaternion: q } = window.__room.camera; out.push([t, a.x, a.y, a.z, q.x, q.y, q.z, q.w]); if (on) requestAnimationFrame(f); };
+      requestAnimationFrame(f);
+      const go = (id) => document.querySelector(`#tour a[href="#${id}"]`).click();
+      go("projects"); await wait(600); go("achievements"); await wait(700); go("library"); await wait(500);
+      document.querySelector(".back").click(); await wait(1800);
+      on = false;
+      return out;
+    });
+    let step = 0, jerk = 0, last = 0;
+    for (let i = 1; i < path.length; i++) {
+      const dt = Math.max(path[i][0] - path[i - 1][0], 8) / 1000;
+      const d = Math.hypot(path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2], path[i][3] - path[i - 1][3]);
+      step = Math.max(step, d);
+      if (i > 1) jerk = Math.max(jerk, Math.abs(d / dt - last));
+      last = d / dt;
+    }
+    check("interrupted flights have no jump", step < 0.15 && jerk < 2.5, { largestStep: step, largestSpeedChange: jerk });
+    check("and end at the exact view", same(from, await pose(p)), [from, await pose(p)]);
+
+    // all the way round, by key, buttons and mouse
+    const yaw = () => p.evaluate(() => window.__room.state().yaw);
+    let y0 = await yaw();
+    await p.keyboard.down("ArrowLeft");
+    const keyed = await p.waitForFunction((y) => Math.abs(window.__room.state().yaw - y) > 2 * Math.PI, y0, { timeout: 15000 }).then(() => true, () => false);
+    await p.keyboard.up("ArrowLeft");
+    check("keyboard turns 360 degrees", keyed);
+    await settle(p, 800);
+    y0 = await yaw();
+    for (let i = 0; i < 8; i++) { await p.click('button[aria-label="Turn right"]'); await p.waitForTimeout(700); }
+    check("buttons turn 360 degrees", Math.abs((await yaw()) - y0) > 2 * Math.PI - 0.05, (await yaw()) - y0);
+    y0 = await yaw();
+    for (let i = 0; i < 9 && Math.abs((await yaw()) - y0) < 2 * Math.PI; i++) {
+      await p.mouse.move(1300, 500); await p.mouse.down(); await p.mouse.move(100, 500, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(500);
+    }
+    check("mouse turns 360 degrees, and a drag opens nothing", Math.abs((await yaw()) - y0) > 2 * Math.PI && (await hash(p)) === "", (await yaw()) - y0);
+    await settle(p, 1500);
+    const rest = await pose(p);
+    await settle(p, 800);
+    check("the view stays where it was left", same(rest, await pose(p)));
+    for (const k of ["KeyW", "KeyS"]) { await p.keyboard.down(k); await p.waitForTimeout(5000); await p.keyboard.up(k); }
+    const at = await p.evaluate(() => window.__room.camera.position.toArray());
+    check("walking stays inside the room", Math.abs(at[0]) < 2.5 && at[2] > -1.5 && at[2] < 2.5, at);
+    check("Ctrl and wheel is left to the browser", await p.evaluate(() => document.querySelector("canvas.room").dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: 100, cancelable: true, bubbles: true }))));
+
+    // typing in the terminal
+    await p.click('button[aria-label="Reset view"]');
+    await header(p, "skills");
+    await settle(p, 2300);
+    const held = await pose(p);
+    await p.keyboard.type("wasd WASD", { delay: 60 });
+    await p.keyboard.press("ArrowLeft");
+    await p.keyboard.press("ArrowUp");
+    await settle(p, 600);
+    check("typing in the terminal never moves the camera", same(held, await pose(p)));
+
+    // the wall right beside the phone is empty space, although the phone is easy to hit from afar
+    await header(p, "contact");
+    await settle(p, 2300);
+    const phoneBox = await p.locator('[data-screen="phone"]').boundingBox();
+    await p.mouse.click(phoneBox.x - 60, phoneBox.y + 100);
+    await settle(p, 1500);
+    check("a click beside the phone leaves", (await hash(p)) === "", await hash(p));
+
+    await header(p, "projects");
+    await settle(p, 2300);
+    await p.mouse.move(720, 450);
+    await p.mouse.wheel(0, 600);
+    await settle(p, 1500);
+    check("the wheel over the open monitor zooms out", (await hash(p)) === "", await hash(p));
+
+    // a real mouse click on the things of the home view
+    await p.keyboard.press("Escape");
+    await settle(p, 1500);
+    const missed = [];
+    for (const id of ["projects", "news", "skills", "contact", "about"]) {
+      const b = await box(id);
+      await p.mouse.click(b.x, b.y);
+      await settle(p, 1900);
+      if ((await hash(p)) !== `#${id}`) missed.push([id, await hash(p)]);
+      await p.keyboard.press("Escape");
+      await settle(p, 1400);
+    }
+    check("a mouse click on each thing opens it", !missed.length, missed);
+    check("camera: clean", !p.errors.length, p.errors);
+
+    // leaving and entering the 3D view again must not pile up memory
+    const memory = () => p.evaluate(() => { const { geometries, textures } = window.__room.info().memory; return [geometries, textures]; });
+    const first = await memory();
+    for (let i = 0; i < 4; i++) { await p.click(".view.toText"); await p.waitForTimeout(300); await p.click(".view.to3d"); await ready(p); await p.waitForTimeout(2500); }
+    const later = await memory();
+    check("four restarts use no more memory", later[0] <= first[0] && later[1] <= first[1] + 2, [first, later]);
+    check("restarts: clean", !p.errors.length, p.errors);
+    await close(p);
+
+    // fingers
+    p = await open("/?debug", { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2, init: () => sessionStorage.setItem("intro", "1") });
+    await ready(p);
+    await settle(p, 1200);
+    const cdp = await p.context().newCDPSession(p);
+    const touch = (type, ...points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+    const swipe = async (x0, x1, y = 300) => {
+      await touch("touchStart", [x0, y]);
+      for (let i = 1; i <= 8; i++) { await touch("touchMove", [x0 + ((x1 - x0) * i) / 8, y]); await p.waitForTimeout(16); }
+      await touch("touchEnd");
+    };
+    y0 = await yaw();
+    for (let i = 0; i < 24 && Math.abs((await yaw()) - y0) < 2 * Math.PI; i++) { await swipe(360, 30); await p.waitForTimeout(350); }
+    check("one finger turns 360 degrees, and opens nothing", Math.abs((await yaw()) - y0) > 2 * Math.PI && (await hash(p)) === "" && (await scroll(p)) === 0, (await yaw()) - y0);
+    await p.tap('button[aria-label="Reset view"]');
+    await settle(p, 1500);
+    const home = await pose(p);
+    const small = await p.evaluate(() => ["projects", "news", "skills", "contact", "about"].map((id) => [id, window.__room.rectOfItem(id)]).filter(([, r]) => !r).map(([id]) => id));
+    check("390x844: every item of the desk is in view", !small.length, small);
+    for (const id of ["contact", "news"]) {
+      const b = await box(id);
+      await p.touchscreen.tap(b.x + (id === "contact" ? 15 : 0), b.y); // 15 px beside the narrow phone still counts
+      await settle(p, 2300);
+      check(`tap opens ${id}`, (await hash(p)) === `#${id}`, await hash(p));
+      if (id === "contact") {
+        await touch("touchStart", [60, 700], [330, 700]);
+        for (let i = 1; i <= 8; i++) { await touch("touchMove", [60 + i * 14, 700], [330 - i * 14, 700]); await p.waitForTimeout(16); }
+        await touch("touchEnd");
+      } else await p.tap(".back");
+      await settle(p, 1800);
+      check(`${id === "contact" ? "pinching out" : "Back to room"} returns to the exact view`, (await hash(p)) === "" && same(home, await pose(p)), await hash(p));
+    }
+    check("touch: clean", !p.errors.length, p.errors);
+    await close(p);
+  },
+
+  // the news screen in the room, with real and with made-up answers from /api/news
+  async news() {
+    const shown = (p) => p.evaluate(() => {
+      let found = null;
+      window.__room.scene.traverse((o) => { if (o.name === "news-live" && o.visible && o.material.map?.userData.headline !== undefined && (!found || o.renderOrder > found.order)) found = { ...o.material.map.userData, order: o.renderOrder }; });
+      return found;
+    });
+    const start = async (options) => {
+      const p = await open("/?debug", { init: () => sessionStorage.setItem("intro", "1"), ...options });
+      return p;
+    };
+    let p = await start();
+    await ready(p);
+    await settle(p, 3000);
+    const real = await (await p.request.get(`${BASE}/api/news`)).json();
+    const newest = Math.max(...real.items.map((i) => i.time));
+    check("real headlines, newest under two days old", real.items.length > 5 && Date.now() - newest < 2 * 86_400_000, new Date(newest));
+    const one = await shown(p);
+    check("headline at least 20 px at 1440x900", one?.headline >= 20, one);
+    check("LIVE, and a headline from the feed", one?.live && real.items.some((i) => i.title === one.title), one);
+    const shot = async () => { const r = await p.evaluate(() => { const b = window.__room.rectOfItem("news"); return { x: b.x, y: b.y + b.height * 0.86, width: b.width, height: b.height * 0.1 }; }); return (await p.screenshot({ clip: r })).toString("base64"); };
+    const a = await shot(); await p.waitForTimeout(400);
+    check("ticker moves", a !== (await shot()));
+    const t0 = Date.now();
+    await p.waitForFunction((t) => { let now = null; window.__room.scene.traverse((o) => { if (o.name === "news-live" && o.renderOrder === 2) now = o.material.map.userData.title; }); return now && now !== t; }, one.title, { timeout: 9000 }).catch(() => {});
+    const two = await shown(p);
+    check("headline changes within 8 s", two.title !== one.title, Date.now() - t0);
+    await p.click(".controls .newsPause");
+    await p.waitForTimeout(300);
+    const b = await shot(); await p.waitForTimeout(600);
+    check("pause stops the ticker", b === (await shot()));
+    await header(p, "news");
+    await settle(p);
+    const links = await p.$$eval('[data-screen="news"] li a', (l) => l.map((x) => [x.href, x.target, x.rel]));
+    check("list: https links, new tab, noopener noreferrer", links.length > 5 && links.every(([h, t, r]) => h.startsWith("https://") && t === "_blank" && /noopener/.test(r) && /noreferrer/.test(r)), links.slice(0, 3));
+    const [tab] = await Promise.all([p.context().waitForEvent("page"), p.click('[data-screen="news"] li a')]);
+    check("a click opens the article in a new tab", (await hash(p)) === "#news" && !!tab);
+    await tab.close();
+    check("news: clean", !p.errors.length && !p.foreign.length, [p.errors, p.foreign]);
+    await close(p);
+
+    p = await start({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await ready(p);
+    await settle(p, 3000);
+    const phone = await shown(p);
+    check("headline at least 13 px at 390x844", phone?.headline >= 13, phone);
+    await header(p, "news"); await settle(p); await p.tap(".back"); await settle(p, 2500);
+    check("and again after zooming out", (await shown(p))?.headline >= 13, await shown(p));
+    await close(p);
+
+    // refresh without a reload, on a clock we control
+    const answer = (title, extra = {}) => ({ updated: Date.now(), failed: [], items: [{ title, url: "https://example.org/a", source: "Test", category: "IT", time: Date.now() - 60000 }], ...extra });
+    let calls = 0;
+    let body = answer("First");
+    let status = 200;
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await context.route("**/api/news", (r) => { calls++; return r.fulfill({ status, json: body }); });
+    p = await context.newPage();
+    p.errors = [];
+    p.on("pageerror", (e) => p.errors.push(e.message));
+    await p.clock.install();
+    await p.goto(`${BASE}/?debug`);
+    const until = async (test) => { for (let i = 0; i < 60; i++) { await p.clock.runFor(500); const s = await shown(p).catch(() => null); if (s && test(s)) return true; await new Promise((r) => setTimeout(r, 50)); } return false; };
+    check("shows the first answer", await until((s) => s.title === "First"));
+    body = answer("<img src=x onerror=alert(1)> Second", { failed: ["https://feed.example"] });
+    await p.clock.fastForward(10 * 60_000 + 1000);
+    check("new headlines after 10 minutes, one feed down, still LIVE", (await until((s) => /Second$/.test(s.title) && s.live)) && calls === 2, [calls, await shown(p)]);
+    check("markup in a headline stays text", (await p.locator('[data-screen="news"] img').count()) === 0 && (await p.locator('[data-screen="news"] li a').first().textContent()).includes("<img"));
+    status = 503;
+    await p.clock.fastForward(10 * 60_000 + 1000);
+    check("all feeds down: last headline stays, without LIVE", (await until((s) => /Second$/.test(s.title) && !s.live)) && calls >= 3, [calls, await shown(p)]);
+    check("news states: no errors", !p.errors.length, p.errors);
+    await context.close();
   },
 
   async motion() {

@@ -8,7 +8,7 @@
 | midnight | `#101a2e` | Page ground, window light |
 | slate | `#3a4557` | Borders, inactive |
 | paper | `#dfe4ea` | Text on dark, cool rather than cream |
-| signal | `#ff6a2b` | Only things you can open, and the current stop |
+| signal | `#ff6a2b` | Accents: current section, LIVE label, notebook, bench lamp |
 | radar | `#8fb9bd` | Status and measurements, never clickable |
 
 Reading pages invert: paper ground, graphite text. Long text on dark is tiring.
@@ -22,14 +22,14 @@ Scale 14, 16, 19, 24, 34, 52, 80. Body 16 to 19, line length under 72 characters
 
 ## Room
 
-Night in Darmstadt. Three light sources, each with a reason: the monitor (cool), the window (blue), a low warm wall wash over the awards. The bench lamp is off until the visitor arrives there. Materials: painted graphite plaster, oiled oak, black powder-coated steel, black leather. Nothing glows without being a screen, a lamp or a key.
+Night in Darmstadt, clear rather than dark. Light has reasons: the backlit name (warm), strips behind the monitor and under the ceiling (cyan), the window (blue), shelf strips and a floor lamp (warm), the bench lamp once the visitor arrives there. Materials: painted graphite plaster, oiled oak, black powder-coated steel, black leather. Nothing glows without being a screen, a lamp or a key. No code rain, hoods or skulls; screens show real projects or real headlines, never invented attacks.
 
 ## Signature
 
-The evidence marker: folded orange card, black condensed numeral, one per stop. In the interface the same shape marks the current stop in the tour index.
+The lit name on the wall, with "AI security and cybersecurity" below it. The object itself is the control: it glows, lifts slightly and shows its name on hover or keyboard focus. There are no markers or numbers.
 
 ## Motion
 
-- Camera: one spline, critically damped, about 1.2 s to settle. No roll.
-- Things move because the visitor did something: the lid opens, a book slides out, the project window grows out of the monitor.
-- Reduced motion: cuts and opacity only.
+- Zoom in about 1.4 s, out about 1.1 s, item to item 1.4 to 2 s. Slow at both ends, a gentle arc, no roll.
+- Things move because the visitor did something: a book slides out, the notebook opens, the project window grows out of the monitor. Exceptions, all quiet: the ticker (with a pause button), small lights, lights in the window.
+- Reduced motion: short fades, no ticker.
