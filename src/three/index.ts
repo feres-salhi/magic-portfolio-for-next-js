@@ -602,6 +602,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     if (new URLSearchParams(location.search).has("debug")) {
       (window as { __room?: unknown }).__room = {
         camera,
+        scene,
         rectOfItem,
         info: () => renderer.info,
         get frames() {
@@ -646,6 +647,17 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     }, 350);
     cleanups.push(() => clearTimeout(timer));
     invalidate();
+
+    // phones keep the small textures: less to download and to hold in memory
+    const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (renderer.capabilities.maxTextureSize >= 4096 && !saveData && matchMedia("(min-width: 1024px) and (pointer: fine)").matches) {
+      const still = async () => {
+        while (!dead && (waiting || active || pointers.size)) await new Promise((next) => setTimeout(next, 200));
+      };
+      room.sharpen(still).then(invalidate, (error: unknown) => {
+        if (!dead) console.warn("room: kept the smaller textures", error);
+      });
+    }
   }
 
   loadRoom(renderer, signal)

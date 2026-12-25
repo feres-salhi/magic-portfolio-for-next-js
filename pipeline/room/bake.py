@@ -18,8 +18,10 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 args = sys.argv[sys.argv.index("--") + 1 :]
-ATLASES = ["room", "desk", "side", "print"]
-MOVING = ("laptop_lid", "book_", "award_")
+ATLASES = ["room", "desk", "side", "print", "wall"]
+# empties whose meshes stay separate, so the runtime can move them
+MOVING = ("monitor", "news", "phone", "notebook", "notebook_cover")
+MOVING_PREFIX = ("book_", "award_")
 scene = bpy.context.scene
 baked = lambda a: [o for o in bpy.data.objects if o.type == "MESH" and o.get("atlas") == a and not o.get("unlit")]
 
@@ -33,7 +35,7 @@ def select(objs):
 
 def weight(o):
     w = o.get("weight", 1.0)
-    for prefix, k in {"ceiling": 0.35, "wall_left": 0.6, "wall_right": 0.8, "wall_back": 1.3, "house": 0.1, "gable": 0.1, "sky": 0.1, "lit": 0.3, "drawer_cabinet": 0.8, "ch_": 0.8}.items():
+    for prefix, k in {"ceiling": 0.35, "wall_left": 0.7, "wall_right": 0.8, "wall_back": 1.3, "wall_front": 0.9, "house": 0.1, "gable": 0.1, "sky": 0.1, "lit": 0.3, "drawer_cabinet": 0.8, "ch_": 0.8}.items():
         if o.name.startswith(prefix):
             w *= k
     return w
@@ -139,6 +141,8 @@ def denoise(a, tmp):
 
 def step_bake(atlas, size, samples, out):
     size, samples = int(size), int(samples)
+    # printed text needs more pixels than soft light does
+    fine = 2 if atlas in ("print", "wall") else 1
     os.makedirs(out, exist_ok=True)
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -146,20 +150,34 @@ def step_bake(atlas, size, samples, out):
     scene.cycles.max_bounces = 6
     scene.cycles.sample_clamp_indirect = 4
     img = bpy.data.images.new("target", size, size, float_buffer=True, is_data=True)
+    sharp = bpy.data.images.new("sharp", size * fine, size * fine, float_buffer=True, is_data=True)
+    targets = []
     for m in bpy.data.materials:
         if m.use_nodes:
             n = m.node_tree.nodes.new("ShaderNodeTexImage")
-            n.image = img
+            targets.append(n)
             m.node_tree.nodes.active = n
     select([bpy.data.objects["bake_" + atlas]])
     margin = max(4, size // 128)
 
-    def bake(kind, passes, spp):
+    def bake(kind, passes, spp, to=sharp):
+        for n in targets:
+            n.image = to
         scene.cycles.samples = spp
-        bpy.ops.object.bake(type=kind, pass_filter=passes, margin=margin, margin_type="EXTEND", use_clear=True)
-        return pixels(img).copy()
+        bpy.ops.object.bake(type=kind, pass_filter=passes, margin=margin * to.size[0] // size, margin_type="EXTEND", use_clear=True)
+        return pixels(to).copy()
 
-    color = bake("DIFFUSE", {"COLOR"}, 4)
+    def enlarge(a):
+        """Doubles both sides, linear between pixel centres."""
+        for axis in (0, 1) if fine == 2 else ():
+            before, after = np.roll(a, 1, axis), np.roll(a, -1, axis)
+            pair = np.stack((a * 0.75 + before * 0.25, a * 0.75 + after * 0.25), axis + 1)
+            shape = list(a.shape)
+            shape[axis] *= 2
+            a = pair.reshape(shape)
+        return a
+
+    color = bake("DIFFUSE", {"COLOR"}, 16)
     covered = color[..., 3] > 0
     report = {}
     emitters = []
@@ -180,19 +198,19 @@ def step_bake(atlas, size, samples, out):
                         m.node_tree.links.remove(l)
                     n.inputs["Emission Color"].default_value = (1, 0.72, 0.42, 1)
                     sock.default_value = 3
-        light = denoise(bake("DIFFUSE", {"DIRECT", "INDIRECT"}, samples), os.path.join(out, f"_{atlas}_{group}"))
-        emit = bake("EMIT", {"EMIT"}, 4)
+        light = enlarge(denoise(bake("DIFFUSE", {"DIRECT", "INDIRECT"}, samples, img), os.path.join(out, f"_{atlas}_{group}")))
+        emit = bake("EMIT", {"EMIT"}, 16)
         L = np.maximum(light[..., :3], 0) * color[..., :3] + emit[..., :3]
         # above 1.6 the tone map is near white anyway; a lower ceiling keeps precision in the dark walls
         S = min(1.6, float(np.percentile(L.max(-1)[covered], 99.9)))
-        if S < 0.004:
+        if S < 0.05:  # too faint to be worth a texture
             report[group] = 0
             continue
         n = L / S
         n /= np.maximum(n.max(-1, keepdims=True), 1)  # clip brightness, keep hue
         e = np.where(n <= 0.0031308, 12.92 * n, 1.055 * n ** (1 / 2.4) - 0.055)
-        dst = bpy.data.images.new("enc", size, size, is_data=True)
-        px = np.ones((size, size, 4), np.float32)
+        dst = bpy.data.images.new("enc", size * fine, size * fine, is_data=True)
+        px = np.ones((size * fine, size * fine, 4), np.float32)
         px[..., :3] = np.floor(255 * e + 0.5) / 255
         dst.pixels.foreach_set(px.ravel())
         dst.filepath_raw = os.path.join(out, f"{atlas}-{group}.png")
@@ -204,15 +222,12 @@ def step_bake(atlas, size, samples, out):
 
 
 def step_export(out):
-    hinge = bpy.data.objects["laptop_lid"]
-
     def owner(o):
-        p, last = o.parent, None
-        while p:
-            if p.name.startswith(MOVING):
-                last = p
+        """The nearest moving group above a mesh (the notebook cover is inside the notebook)."""
+        p = o.parent
+        while p and not (p.name in MOVING or p.name.startswith(MOVING_PREFIX)):
             p = p.parent
-        return last
+        return p
 
     for a in ATLASES:
         bpy.data.objects.remove(bpy.data.objects["bake_" + a])
@@ -263,37 +278,20 @@ def step_export(out):
         for k in [k for k in o.keys() if k != "unlit"]:
             del o[k]
 
-    bpy.context.view_layer.update()
-    hm = bpy.data.materials.new("hit")
-    for e in [o for o in bpy.data.objects if o.type == "EMPTY" and (o.name.startswith(("book_", "award_", "screen_", "marker_")) or o.name == "lamp")]:
-        pts = [m.matrix_world @ Vector(c) for m in e.children_recursive if m.type == "MESH" for c in m.bound_box]
-        if e.name == "lamp":
-            pts = [Vector((-2.56, 0.65, 0.74)), Vector((-2.2, 1.0, 1.55))]
-        lo = Vector([min(p[i] for p in pts) for i in range(3)])
-        hi = Vector([max(p[i] for p in pts) for i in range(3)])
-        pad = 0.012
-        bm = bmesh.new()
-        bmesh.ops.create_cube(bm, size=1)
-        bmesh.ops.transform(bm, matrix=Matrix.Translation((lo + hi) / 2) @ Matrix.Diagonal((*(hi - lo + Vector([pad * 2] * 3)), 1)), verts=bm.verts)
-        me = bpy.data.meshes.new("hit_" + e.name)
-        bm.to_mesh(me)
-        bm.free()
-        me.materials.append(hm)
-        scene.collection.objects.link(bpy.data.objects.new("hit_" + e.name, me))
+    for o in [o for o in bpy.data.objects if o.name.startswith("hit_")]:
+        for k in list(o.keys()):
+            del o[k]
 
-    lid = hinge.get("open")
-    hinge.rotation_mode = "XYZ"
-    hinge.matrix_world = hinge.matrix_world @ Matrix.Rotation(-lid, 4, "X")
     for o in [o for o in bpy.data.objects if o.type in ("LIGHT", "CAMERA")]:
         bpy.data.objects.remove(o)
     for o in bpy.data.objects:
         o.hide_render = False
         if o.type == "EMPTY":
-            for k in list(o.keys()):
+            for k in [k for k in o.keys() if k not in ("w", "h", "open", "axis")]:
                 del o[k]
     os.makedirs(out, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=os.path.join(out, "raw.glb"), export_format="GLB", export_extras=True, export_yup=True, export_image_format="WEBP", export_image_quality=92, export_animations=False, export_normals=False, export_apply=False)
-    print("EXPORT nodes", len(bpy.data.objects), "tris", sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for p in o.data.polygons), "lid", lid)
+    print("EXPORT nodes", len(bpy.data.objects), "tris", sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for p in o.data.polygons))
 
 
 {"uv": step_uv, "bake": step_bake, "export": step_export}[args[0]](*args[1:])

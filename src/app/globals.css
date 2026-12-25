@@ -112,9 +112,14 @@ button:hover { border-color: var(--paper); }
 }
 
 /* ---------- the picture shown until the room is live ----------
-   The lead replaces --poster, --k1 and --k2 with the rendered pictures and their camera factors:
-   height = max(k1 * 100dvh, k2 * 100dvw). The defaults crop the present 1200x630 picture like "cover". */
-.poster { display: none; --poster: url(/images/og/workspace.jpg); --k1: 1; --k2: 0.525; background: var(--midnight) var(--poster) center / auto max(calc(var(--k1) * 100dvh), calc(var(--k2) * 100dvw)) no-repeat; }
+   Taken from the room by pipeline/room/poster.cjs, which also prints these factors. The height follows the
+   camera's field of view (poseFov in math.ts), so the live room fades in exactly over the picture. */
+.poster { display: none; --poster: url(/scene/poster-home-landscape.webp); --k0: 0.8581; --k1: 1.3261; --k2: 1.2567; background: var(--midnight) var(--poster) center / auto max(calc(var(--k0) * 100dvh), min(calc(var(--k1) * 100dvh), calc(var(--k2) * 100dvw))) no-repeat; }
+:root[data-poster="start"] .poster { --poster: url(/scene/poster-start-landscape.webp); --k2: 1.8452; }
+@media (max-aspect-ratio: 4/5) {
+  .poster { --poster: url(/scene/poster-home-portrait.webp); --k0: 1.0011; --k1: 1.7223; --k2: 2.1753; }
+  :root[data-poster="start"] .poster { --poster: url(/scene/poster-start-portrait.webp); --k2: 2.8497; }
+}
 :root[data-view="3d"] .poster { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 :root[data-view="3d"][data-ready] .poster { visibility: hidden; transition: visibility 0s 0.4s; }
 :root[data-nogl] .poster { display: block; margin-top: var(--bar); height: min(60vh, 52.5vw); background-size: cover; }
@@ -131,6 +136,8 @@ button:hover { border-color: var(--paper); }
 .controls button { display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 4px 8px; background: var(--graphite); }
 .controls svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .caption { position: fixed; z-index: 4; left: 50%; translate: -50% 0; bottom: calc(max(8px, var(--safe-b)) + 60px); width: max-content; max-width: min(720px, calc(100vw - 16px)); max-height: 30dvh; overflow: auto; padding: 8px 14px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 4px; font-size: 14px; line-height: 1.5; text-align: center; }
+/* the strip the camera keeps free (CAPTION in math.ts); the corner button stays beside it */
+@media (min-width: 600px) { .caption { bottom: max(8px, var(--safe-b)); max-width: min(720px, calc(100vw - 260px)); } }
 .caption strong { font-size: 15px; }
 .caption a, .caption button { display: inline-block; min-height: 32px; padding-block: 4px; }
 .caption button { padding-inline: 10px; }

@@ -15,7 +15,7 @@ export interface Pose {
 
 export interface Anchors {
   poses: Record<"home" | "start", { landscape: Pose; portrait: Pose }>;
-  atlases: Record<string, { base: number; lamp: number }>;
+  atlases: Record<string, { base: number; lamp: number; fine?: boolean }>;
   walk: { x: [number, number]; z: [number, number] };
 }
 

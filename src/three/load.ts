@@ -5,6 +5,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   type Object3D,
+  type ShaderMaterial,
   SRGBColorSpace,
   Texture,
   type WebGLRenderer,
@@ -23,6 +24,8 @@ export interface Room {
   nodes: Map<string, Object3D>;
   hits: Object3D[];
   uLamp: IUniform<number>;
+  /** Swaps the printed artwork for its 4096 px version; `still` resolves when an upload cannot be noticed. */
+  sharpen(still: () => Promise<void>): Promise<void>;
   dispose(): void;
 }
 
@@ -63,7 +66,7 @@ export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Pr
   black.needsUpdate = true;
   textures.push(black);
   const uLamp = { value: 0 };
-  const atlases = new Map<string, Material>();
+  const atlases = new Map<string, ShaderMaterial>();
   const [gltf] = await Promise.all([
     loader.parseAsync(glb, ROOT),
     ...Object.entries(anchors.atlases).map(async ([name, scale]) => {
@@ -137,5 +140,21 @@ export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Pr
     renderer.initTexture(t); // upload before the reveal, one per task so the page stays responsive
     await new Promise((next) => setTimeout(next));
   }
-  return { scene: gltf.scene, anchors, nodes, hits, uLamp, dispose };
+  // WebP, not KTX2: the Basis transcoder builds functions from strings, which the CSP forbids
+  const sharpen = async (still: () => Promise<void>) => {
+    for (const [name, { fine }] of Object.entries(anchors.atlases)) {
+      if (!fine) continue;
+      const tex = await atlasTexture(`${ROOT}${name}-base-4096.webp`, renderer, signal);
+      await still();
+      if (signal.aborted) return (tex.image as ImageBitmap).close();
+      renderer.initTexture(tex);
+      const { base } = atlases.get(name)!.uniforms;
+      const old = base.value as Texture;
+      base.value = tex;
+      textures[textures.indexOf(old)] = tex;
+      old.dispose();
+      (old.image as ImageBitmap).close();
+    }
+  };
+  return { scene: gltf.scene, anchors, nodes, hits, uLamp, sharpen, dispose };
 }

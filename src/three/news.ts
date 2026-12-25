@@ -55,6 +55,7 @@ export function createNewsScreen(
   const plane = () => {
     const material = new MeshBasicMaterial({ map: texture(), toneMapped: false, transparent: true, depthWrite: false });
     const mesh = new Mesh(geometry, material);
+    mesh.name = "news-live"; // poster.cjs hides these
     mesh.position.z = 0.002;
     mesh.visible = false;
     node.add(mesh);

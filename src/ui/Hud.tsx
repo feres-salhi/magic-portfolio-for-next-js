@@ -3,7 +3,6 @@
 /* Everything drawn over the room: Back, the caption, the small controls, the label over an item, and the
    list of room items for keyboard and screen reader users. */
 import { useEffect, useRef, useState } from "react";
-import { diagrams } from "@/content/diagrams";
 import { achievements } from "@/content/profile";
 import { bySlug, workHref } from "@/content/projects";
 import { flagById, FLAGS } from "@/state/flags";
@@ -50,7 +49,7 @@ function Caption({ id }: { id: string }) {
   if (id === "board") {
     return (
       <p>
-        <span>{diagrams.agentwarden.caption}</span> <a href={workHref("agentwarden")}>Read the write-up</a>{" "}
+        <a href={workHref("agentwarden")}>Read the write-up</a>{" "}
         <button type="button" onClick={(e) => openProject("agentwarden", e.currentTarget)}>
           Open project
         </button>

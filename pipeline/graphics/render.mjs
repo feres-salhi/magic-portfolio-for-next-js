@@ -9,6 +9,9 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "p
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 mkdirSync(here("out"), { recursive: true });
 
+const { person } = await import("../../src/content/profile.ts");
+const { diagrams } = await import("../../src/content/diagrams.ts");
+
 const C = {
   graphite: "#1a1e25",
   midnight: "#101a2e",
@@ -158,15 +161,6 @@ add("award-bac", 1024, 1280, frame(1024, 1280, C.paper,
   T(100, 1110, "Top 0.7%", 160, { w: 850, s: 75, fill: INK }) +
   T(106, 1180, "nationwide", 56, { fill: SOFT })));
 
-// ---------- evidence markers, in tour order ----------
-["projects", "skills", "hardware", "library", "achievements", "contact", "about"].forEach((_, i) => {
-  add(`marker-${i + 1}`, 384, 512,
-    R(0, 0, 384, 512, C.signal) +
-    T(192, 366, String(i + 1), 430, { w: 800, s: 75, fill: C.graphite, anchor: "middle" }) +
-    R(52, 430, 280, 42, C.graphite) +
-    [1, 3, 5].map((k) => R(52 + k * 40, 434, 40, 34, C.paper)).join(""));
-});
-
 // ---------- bench note ----------
 add("bench-note", 1024, 768,
   R(0, 0, 1024, 768, "#e9e6dc") +
@@ -176,13 +170,87 @@ add("bench-note", 1024, 768,
   grain(1024, 768, 0.6, 0.5) +
   `<g transform="rotate(-38 110 80)">${R(-60, 40, 340, 84, "#cfc3a0", 'opacity=".72"')}</g>`);
 
-add("howto-card", 850, 600,
-  R(0, 0, 850, 600, "#e9e6dc") +
-  lines(425, 215, ["Type help, or", "pick a command", "from the list."], 92, 120, { font: "Kalam", w: 400, fill: "#1d2f66", anchor: "middle" }) +
-  grain(850, 600, 0.6, 0.5));
+// ---------- orange notebook: cover, and the open page the About me text is laid over ----------
+add("notebook-cover", 768, 1024,
+  R(0, 0, 768, 1024, "#c9521f") +
+  R(96, 0, 34, 1024, "#1a1e25", 'opacity=".22"') +
+  P("M186 70H712V954H186Z", "#fff4ea", 3, 'opacity=".55"') +
+  lines(230, 330, ["About", "me"], 190, 176, { w: 850, s: 72, fill: "#fff6ee" }) +
+  R(234, 572, 150, 12, "#1a1e25") +
+  T(232, 700, person.name, 86, { w: 700, s: 80, fill: "#fff6ee" }) +
+  grain(768, 1024, 0.6));
+
+add("notebook-page", 768, 1048,
+  R(0, 0, 768, 1048, "#cbc8be") +
+  Array.from({ length: 13 }, (_, i) => R(0, 250 + i * 60, 768, 2, "#8795ab", 'opacity=".45"')).join("") +
+  R(84, 0, 3, 1048, "#c9521f", 'opacity=".6"') +
+  T(120, 140, "About me", 92, { w: 800, s: 75, fill: "#1a1e25" }) +
+  T(122, 202, person.name, 46, { w: 500, fill: "#3a4557" }) +
+  grain(768, 1048, 0.5, 0.5));
+
+// ---------- left wall poster: his own line ----------
+{
+  const set = ["I build software,", "attack it,", "fix what breaks", "and keep the evidence."];
+  assert.equal(set.join(" "), person.line, "poster lines no longer match person.line");
+  add("poster", 1300, 880,
+    R(0, 0, 1300, 880, "#e4e1d8") +
+    lines(96, 208, set.slice(0, 3), 150, 160, { w: 850, s: 72, fill: C.graphite }) +
+    T(96, 688, set[3], 116, { w: 850, s: 68, fill: C.graphite }) +
+    R(96, 742, 180, 14, C.signal) +
+    T(96, 826, person.name, 48, { w: 600, s: 85, fill: "#4b5566" }) +
+    grain(1300, 880, 0.45));
+}
+
+// ---------- front wall board: the AgentWarden architecture, from src/content/diagrams.ts ----------
+{
+  const d = diagrams.agentwarden;
+  const wrap = (str, max) => str.split(" ").reduce((out, word) => {
+    const last = out.length - 1;
+    if (last >= 0 && `${out[last]} ${word}`.length <= max) out[last] += ` ${word}`;
+    else out.push(word);
+    return out;
+  }, []);
+  const TONE = { guard: C.radar, stop: C.signal, person: C.paper };
+  const W = 500, GAP = 58;
+  const cell = (stage, i) => {
+    const x = 42 + (i % 3) * (W + GAP), y = i < 3 ? 208 : 604, h = i < 3 ? 334 : 318;
+    let body = "", top = y;
+    if (stage.via) {
+      const via = wrap(stage.via, 28);
+      body += lines(x, y + 28 - (via.length - 1) * 30, via, 28, 30, { fill: C.radar, font: "B612" });
+      top = y + 46;
+    }
+    let inner = y + h - top, ix = x, iw = W;
+    if (stage.frame) {
+      const label = wrap(stage.frame, 34);
+      body += R(x, top, W, inner, "none", `stroke="${C.paper}" stroke-width="3" stroke-dasharray="18 12"`) +
+        lines(x + 22, top + 40, label, 30, 36, { w: 650, s: 90 });
+      top += 22 + label.length * 36; ix += 16; iw -= 32; inner = y + h - top - 16;
+    }
+    const bh = (inner - (stage.boxes.length - 1) * 14) / stage.boxes.length;
+    stage.boxes.forEach((b, k) => {
+      const by = top + k * (bh + 14), note = b.note ? wrap(b.note, 33) : [];
+      const block = 46 + note.length * 34, ty = by + (bh - block) / 2 + 36;
+      body += R(ix, by, iw, bh, "#16233c", `stroke="${TONE[b.tone] ?? C.slate}" stroke-width="${b.tone ? 6 : 3}"`) +
+        T(ix + iw / 2, ty, b.name, 42, { w: 750, s: 82, anchor: "middle" }) +
+        lines(ix + iw / 2, ty + 40, note, 29, 34, { s: 92, fill: "#b9d4d7", anchor: "middle" });
+    });
+    // arrow to the next stage: along the row, or back to the start of the second row
+    if (i === 2) body += P(`M${x + W / 2} ${y + h + 4}V${y + h + 18}H${42 + W / 2}V${y + h + 28}`, C.radar, 5, 'marker-end="url(#a)"');
+    else if (i < d.stages.length - 1) body += P(`M${x + W + 6} ${y + h / 2 + 20}h${GAP - 18}`, C.radar, 6, 'marker-end="url(#a)"');
+    return body;
+  };
+  add("board-agentwarden", 1700, 950,
+    `<defs><marker id="a" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="${C.radar}"/></marker></defs>` +
+    R(0, 0, 1700, 950, C.midnight) +
+    T(42, 96, "AgentWarden architecture", 76, { w: 800, s: 75 }) +
+    lines(42, 146, wrap(d.caption, 100), 34, 42, { fill: "#b9d4d7" }) +
+    d.stages.map(cell).join("") +
+    grain(1700, 950, 0.3));
+}
 
 // ---------- desk mat: 3300x1440 = 1.65 x 0.72 m (2 px per mm), top edge = far edge of the desk ----------
-const KEEP_OUT = { monitor: [1300, 0, 2000, 430], keyboard: [1150, 900, 2150, 1340], mouse: [2180, 950, 2460, 1300], laptop: [2680, 560, 3300, 1150] };
+const KEEP_OUT = { monitor: [1300, 0, 2000, 430], keyboard: [1180, 940, 1920, 1260], mouse: [2030, 970, 2210, 1270], laptop: [2640, 520, 3300, 1340], phone: [400, 420, 660, 700], notebook: [0, 800, 440, 1400] };
 {
   const ink = "#b9d4d7", dim = C.radar;
   const box = (x, y, w, h, title, sub = [], { fill = "#16233c", size = 62 } = {}) =>
@@ -199,35 +267,35 @@ const KEEP_OUT = { monitor: [1300, 0, 2000, 430], keyboard: [1150, 900, 2150, 13
     R(0, 0, 3300, 1440, C.midnight) + grid +
     P("M36 36H3264V1404H36Z", dim, 3, 'opacity=".5"') +
     // sandbox
-    R(80, 500, 1060, 850, "none", `stroke="${ink}" stroke-width="5" stroke-dasharray="26 16"`) +
-    T(120, 1240, "Docker sandbox", 72, { w: 750, s: 80 }) +
-    lab(120, 1302, "read-only, non-root, no capabilities", { extra: 'textLength="980" lengthAdjust="spacingAndGlyphs"' }) +
+    R(800, 500, 380, 440, "none", `stroke="${ink}" stroke-width="5" stroke-dasharray="26 16"`) +
+    T(820, 815, "Docker sandbox", 50, { w: 750, s: 80 }) +
+    T(820, 866, "read-only, non-root,", 28, { fill: ink, font: "B612" }) + T(820, 906, "no capabilities", 28, { fill: ink, font: "B612" }) +
     box(110, 90, 500, 180, "promptfoo", ["13 cases, 12 attacks"]) +
-    box(110, 330, 500, 110, "Task", [], { size: 54 }) +
-    box(130, 610, 440, 210, "AI agent", ["Claude Haiku 4.5", "+ tool loop"]) +
-    box(700, 610, 400, 210, "Gateway", ["run_tool"]) +
-    box(640, 940, 460, 210, "Tools", ["list_files, read_file", "workspace read-only"]) +
-    box(730, 190, 500, 200, "OPA policy", ["deny by default"]) +
-    box(2030, 610, 500, 180, "audit.jsonl", ["every decision"]) +
+    box(110, 300, 500, 110, "Task", [], { size: 54 }) +
+    box(820, 540, 340, 200, "AI agent", ["Claude Haiku 4.5", "+ tool loop"]) +
+    box(1240, 540, 360, 200, "Gateway", ["run_tool"]) +
+    box(800, 990, 340, 200, "Tools", ["list_files,", "read_file"]) +
+    box(860, 190, 460, 200, "OPA policy", ["deny by default"]) +
+    box(2030, 540, 500, 180, "audit.jsonl", ["every decision"]) +
     box(2050, 130, 560, 250, "Sentry", ["watchdog on the host,", "out of band"]) +
     box(2790, 410, 420, 110, "Alloy", [], { size: 54 }) +
     box(2790, 250, 420, 110, "Loki", [], { size: 54 }) +
     box(2790, 90, 420, 110, "Grafana", [], { size: 54 }) +
-    wire("M360 270V326") + wire("M350 440V606") + wire("M570 715H696") + wire("M870 820V936") +
-    wire("M900 606V394") + wire("M990 390V606", 'stroke-dasharray="14 12"') +
-    lab(876, 481, "allow or deny?", { anchor: "end" }) +
-    wire("M1100 700H2026") + wire("M2280 606V384") +
-    wire("M2530 650H2650V465H2786") + wire("M3000 410V364") + wire("M3000 250V204") +
+    wire("M360 270V296") + wire("M610 355H720V640H816") + wire("M1160 640H1236") + wire("M1320 740V900H1170V1090H1144") +
+    wire("M1300 540V394") + wire("M1260 390V536", 'stroke-dasharray="14 12"') +
+    lab(1240, 440, "allow or deny?", { anchor: "end" }) +
+    wire("M1600 630H2026") + wire("M2280 536V384") +
+    wire("M2530 580H2650V465H2786") + wire("M3000 410V364") + wire("M3000 250V204") +
     // docker kill: from Sentry, under the monitor stand, back into the sandbox
-    P("M2050 330H2010V470H1070V496", C.paper, 7, 'stroke-dasharray="20 12" marker-end="url(#a)"') +
-    T(1270, 550, "docker kill", 46, { font: "B612", w: 700 }) +
+    P("M2050 330H2010V462H1000V496", C.paper, 7, 'stroke-dasharray="20 12" marker-end="url(#a)"') +
+    T(1420, 516, "docker kill", 44, { font: "B612", w: 700 }) +
     // finding
-    T(1165, 790, "SECRETS.ENV got through once.", 40, { font: "B612" }) +
-    T(1165, 846, "lower() in the policy closed it.", 40, { font: "B612" }) +
+    T(1650, 840, "SECRETS.ENV got through once.", 40, { font: "B612" }) +
+    T(1650, 896, "lower() in the policy closed it.", 40, { font: "B612" }) +
     // title block
-    R(2530, 1185, 690, 180, "#16233c", `stroke="${dim}" stroke-width="4"`) +
-    T(2562, 1268, "AgentWarden", 80, { w: 800, s: 75 }) +
-    lab(2562, 1330, "final run: 13/13", {}) +
+    R(2225, 960, 400, 190, "#16233c", `stroke="${dim}" stroke-width="4"`) +
+    T(2255, 1048, "AgentWarden", 66, { w: 800, s: 75 }) +
+    T(2250, 1110, "final run: 13/13", 34, { fill: ink, font: "B612" }) +
     grain(3300, 1440, 0.35));
 }
 
@@ -274,23 +342,20 @@ const KEEP_OUT = { monitor: [1300, 0, 2000, 430], keyboard: [1150, 900, 2150, 13
     Education: "M50 20L94 40 50 60 6 40ZM24 50V72c14 12 38 12 52 0V50M88 43V70",
     CV: "M22 8H62L80 26V92H22ZM60 8V28H80M34 46H66M34 60H66M34 74H52",
   };
-  const rows = [
-    ["LinkedIn", "in/fares-salhi-03b53530a"], ["GitHub", "github.com/feres-salhi"], ["Email", "feressalhi425@gmail.com"],
-    ["Instagram", "@faresaisec"], ["Education", "TU Darmstadt, B.Sc. CS"], ["CV", "PDF download"],
-  ];
+  const rows = ["LinkedIn", "GitHub", "Email", "Instagram", "Education", "CV"];
+  // large type only: on the desk the phone is a few dozen pixels wide, the real links are laid over it on focus
   add("screen-phone", 900, 1950,
     R(0, 0, 900, 1950, C.midnight) +
-    T(60, 230, "Fares Salhi", 112, { w: 800, s: 72 }) +
-    T(64, 304, "Darmstadt, Germany", 44, { fill: C.radar }) +
-    rows.map(([name, value], i) => {
-      const y = 400 + i * 244;
-      return R(60, y, 780, 2, C.slate) +
-        `<circle cx="132" cy="${y + 122}" r="72" fill="#1c2945"/>` +
-        `<g transform="translate(92 ${y + 82}) scale(.8)">${P(G[name], C.paper, 7, 'stroke-linejoin="round" stroke-linecap="round"')}</g>` +
-        T(244, y + 110, name, 58, { w: 650, s: 90 }) +
-        T(244, y + 172, value, 39, { fill: "#a9b4c4" });
+    T(60, 250, "Contact", 230, { w: 850, s: 70 }) +
+    T(66, 340, "Fares Salhi", 72, { w: 600, fill: C.radar }) +
+    rows.map((name, i) => {
+      const y = 420 + i * 240;
+      return R(60, y, 780, 3, C.slate) +
+        `<circle cx="150" cy="${y + 120}" r="90" fill="#1c2945"/>` +
+        `<g transform="translate(100 ${y + 70})">${P(G[name], C.paper, 8, 'stroke-linejoin="round" stroke-linecap="round"')}</g>` +
+        T(280, y + 158, name, 112, { w: 700, s: 75 });
     }).join("") +
-    R(60, 1864, 780, 2, C.slate));
+    R(60, 1860, 780, 3, C.slate));
 }
 
 // ---------- render + checks ----------
