@@ -1,26 +1,82 @@
-import { type SceneId, getState, setState } from "@/state/store";
+// The only place that changes store.focus and the browser history.
+import { ITEMS, itemById } from "@/state/items";
+import { getState, setState } from "@/state/store";
 
-/** The parts of src/three the interface calls. Optional members are tolerated if absent. */
+/** The parts of src/three the interface calls. */
 export interface ThreeModule {
   mount(
     canvas: HTMLCanvasElement,
-    hooks: { onReady(): void; onFail(reason: string): void; onActivate(name: string): void },
+    hooks: { onReady(): void; onFail(reason: string): void; onActivate(id: string): void; onExit(): void },
   ): () => void;
   canRun3D?(): boolean;
-  screenRectOf?(name: string): { left?: number; x?: number; top?: number; y?: number; width: number; height: number } | null;
+  screenRectOf(node: string): DOMRect | null;
+  turn(direction: -1 | 1): void;
+  reset(): void;
+  rectOfItem(id: string): DOMRect | null;
+  faceItem(id: string): void;
+  onFrame(cb: () => void): () => void;
 }
 export const three: { current: ThreeModule | null } = { current: null };
+
+/** Names for the terminal's `go`; single books and awards are reached through their group. */
+export const SECTIONS = ITEMS.map((i) => i.id).filter((id) => !/^(book|award)-/.test(id));
 
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Clicks the browser should handle itself (new tab, download and so on). */
 export const isModified = (e: React.MouseEvent) => e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey;
 
-export function go(id: SceneId) {
+const bare = () => location.pathname + location.search;
+
+/** The control to give keyboard focus back to after the room returns. */
+let back: HTMLElement | null = null;
+
+function remember() {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el || el === document.body) back = null;
+  // controls that disappear with the view cannot take focus back
+  else if (!el.closest("[data-screen], .caption, .back")) {
+    back = el.closest("#tour") ? (document.querySelector<HTMLElement>(".menu:not([hidden])") ?? el) : el;
+    if (back.classList.contains("menu") && !back.offsetParent) back = el;
+  }
+}
+
+export let restoring = false;
+export function returnFocus() {
+  const el = back;
+  back = null;
+  if (!el?.isConnected) return;
+  restoring = true; // a focused room button must not turn the camera away from the earlier view
+  el.focus({ preventScroll: true });
+  restoring = false;
+}
+
+function reveal(id: string) {
   const el = document.getElementById(id);
   if (!el) return;
-  el.querySelector<HTMLElement>("h1, h2")?.focus({ preventScroll: true });
+  (el.querySelector<HTMLElement>("h2") ?? el).focus({ preventScroll: true });
   el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth" });
+}
+
+/** Go to an item. From the free room this adds one history entry; between items it replaces it. */
+export function enter(id: string) {
+  if (!itemById(id)) return;
+  const { focus, mode } = getState();
+  if (focus !== id) {
+    remember();
+    const inItem = itemById(location.hash.slice(1)) !== undefined;
+    if (inItem) history.replaceState({ ...history.state, item: id }, "", `#${id}`);
+    else history.pushState({ item: id, pushed: true }, "", `#${id}`);
+    setState({ focus: id });
+  }
+  if (mode === "text") reveal(id);
+}
+
+export function exitFocus() {
+  if (!getState().focus) return;
+  if (history.state?.pushed) history.back();
+  else history.replaceState(null, "", bare());
+  setState({ focus: null });
 }
 
 export function setView(view: "text" | "3d") {
@@ -43,16 +99,13 @@ export const refocus = () => {
 };
 
 export function openProject(slug: string, from?: Element) {
-  const s = three.current?.screenRectOf?.("screen_monitor");
-  origin =
-    getState().mode === "3d" && s
-      ? new DOMRect(s.left ?? s.x, s.top ?? s.y, s.width, s.height)
-      : (from?.getBoundingClientRect() ?? null);
-  if (getState().openProject) history.replaceState({ project: slug, y: history.state?.y }, "");
+  const s = getState().mode === "3d" ? three.current?.screenRectOf("screen_monitor") : null;
+  origin = s ?? from?.getBoundingClientRect() ?? null;
+  if (getState().openProject) history.replaceState({ ...history.state, project: slug }, "");
   else {
     opener = document.activeElement as HTMLElement;
     history.scrollRestoration = "manual"; // closing must not move the page
-    history.pushState({ project: slug, y: scrollY }, "");
+    history.pushState({ ...history.state, pushed: false, project: slug, y: scrollY }, "");
   }
   setState({ openProject: slug });
 }
@@ -62,16 +115,16 @@ export function closeProject() {
   else setState({ openProject: null });
 }
 
-/* One rule: the window is open exactly when the current history entry names a project. The entry also
-   keeps the scroll position, so Back from a case study and a reload return to the same place. */
+/* Two rules: the focus is the item named by the URL hash, and the project window is open exactly when
+   the current history entry names a project. The entry also keeps the scroll position of the text view,
+   so Back from a case study and a reload return to the same place. */
 let place: number | null = null;
-export function syncProject() {
+export function sync() {
   const entry = history.state;
   if (entry?.project) place = entry.y ?? null;
-  if (place !== null) scrollTo({ top: place, behavior: "instant" });
-  if (!entry?.project) {
-    place = null;
-    history.scrollRestoration = "auto";
-  }
-  setState({ openProject: entry?.project ?? null });
+  const text = getState().mode !== "3d" && document.documentElement.dataset.view !== "3d";
+  if (place !== null && text) scrollTo({ top: place, behavior: "instant" });
+  if (!entry?.project) place = null;
+  history.scrollRestoration = entry?.project || !text ? "manual" : "auto";
+  setState({ focus: itemById(location.hash.slice(1))?.id ?? null, openProject: entry?.project ?? null });
 }

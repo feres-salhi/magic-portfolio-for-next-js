@@ -1,73 +1,87 @@
 "use client";
 
 import { CV, person } from "@/content/profile";
-import { SCENES, type SceneId, useWorkspace } from "@/state/store";
-import { Marker } from "./Marker";
-import { go, isModified, setView } from "./nav";
+import { useWorkspace } from "@/state/store";
+import { enter, exitFocus, isModified, setView } from "./nav";
 
-export const SCENE_LABEL: Record<SceneId, string> = {
-  arrival: "Start",
-  intro: "Intro",
-  projects: "Projects",
-  skills: "Skills",
-  hardware: "Hardware",
-  library: "Library",
-  achievements: "Achievements",
-  contact: "Contact",
-  about: "About",
-};
+const LINKS = [
+  ["projects", "Projects"],
+  ["skills", "Skills"],
+  ["hardware", "Hardware"],
+  ["library", "Library"],
+  ["achievements", "Achievements"],
+  ["news", "News"],
+  ["contact", "Contact"],
+  ["about", "About"],
+] as const;
 
-const jump = (id: SceneId) => (e: React.MouseEvent) => {
+const closeMenu = () => document.getElementById("tour")?.hidePopover?.();
+
+/** In the room a header link flies there; in the text view the browser scrolls to the section. */
+const follow = (id: string | null) => (e: React.MouseEvent) => {
+  closeMenu();
   if (isModified(e)) return;
   e.preventDefault();
-  document.getElementById("tour")?.hidePopover?.();
-  go(id);
-};
-
-const switchTo = (view: "text" | "3d") => () => {
-  document.getElementById("tour")?.hidePopover?.();
-  setView(view);
+  if (id) enter(id);
+  else {
+    exitFocus();
+    if (document.documentElement.dataset.view !== "3d") scrollTo({ top: 0 });
+  }
 };
 
 export function Header() {
-  const scene = useWorkspace((s) => s.scene);
+  const focus = useWorkspace((s) => s.focus);
+  const here = focus?.startsWith("book-") ? "library" : focus?.startsWith("award-") ? "achievements" : focus;
+  // the field stays on narrow screens; "Working Student" is hidden by layout only
+  const [role, ...rest] = person.role.split(", ");
   return (
-    <header className="bar">
-      <a className="brand" href="#arrival" onClick={jump("arrival")}>
-        {person.name}
+    <>
+      <a
+        className="skip toTextSkip"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          setView("text");
+          setTimeout(() => document.getElementById("main")?.focus(), 50);
+        }}
+      >
+        Skip to the text view
       </a>
-      <button type="button" className="menu" popoverTarget="tour">
-        Tour
-      </button>
-      <nav id="tour" popover="auto" aria-label="Tour">
-        <ol>
-          {SCENES.map((id, i) => (
-            <li key={id}>
-              <a href={`#${id}`} onClick={jump(id)} aria-current={scene === id ? "true" : undefined}>
-                <Marker n={i >= 2 ? i - 1 : undefined} />
-                {SCENE_LABEL[id]}
-              </a>
-            </li>
-          ))}
-        </ol>
-        <div className="tourView">
-          <button type="button" className="view toText" onClick={switchTo("text")}>
-            Text view
-          </button>
-          <button type="button" className="view to3d" onClick={switchTo("3d")}>
-            3D view
-          </button>
-        </div>
-      </nav>
-      <button type="button" className="view toText" onClick={() => setView("text")}>
-        Text view
-      </button>
-      <button type="button" className="view to3d" onClick={() => setView("3d")}>
-        3D view
-      </button>
-      <a className="cv" href={CV} download>
-        Download CV
+      <a className="skip toContent" href="#main">
+        Skip to content
       </a>
-    </header>
+      <header className="bar">
+        <a className="brand" href="/" onClick={follow(null)}>
+          <span>{person.name}</span>
+          <small>
+            <span className="more">{role}, </span>
+            {rest.join(", ")}
+          </small>
+        </a>
+        <button type="button" className="menu" popoverTarget="tour">
+          Menu
+        </button>
+        <nav id="tour" popover="auto" aria-label="Sections">
+          <ul>
+            {LINKS.map(([id, name]) => (
+              <li key={id}>
+                <a href={`#${id}`} onClick={follow(id)} aria-current={here === id ? "true" : undefined}>
+                  {name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <button type="button" className="view toText" onClick={() => setView("text")}>
+          Text view
+        </button>
+        <button type="button" className="view to3d" onClick={() => setView("3d")}>
+          3D view
+        </button>
+        <a className="cv" href={CV} download>
+          Download CV
+        </a>
+      </header>
+    </>
   );
 }

@@ -39,8 +39,10 @@
   --radar: #8fb9bd;
   --sans: "Archivo", "Archivo fallback", Arial, sans-serif;
   --mono: "B612 Mono", ui-monospace, Consolas, monospace;
-  --bar: 64px;
-  --panel: 420px;
+  --bar: calc(64px + env(safe-area-inset-top));
+  --safe-b: env(safe-area-inset-bottom);
+  --safe-l: env(safe-area-inset-left);
+  --safe-r: env(safe-area-inset-right);
 }
 
 /* ---------- base ---------- */
@@ -73,53 +75,85 @@ button:hover { border-color: var(--paper); }
 .actions > a:not(.primary) { padding-block: 8px; }
 
 /* ---------- header ---------- */
-.bar { position: fixed; inset: 0 0 auto; height: var(--bar); z-index: 10; display: flex; align-items: center; gap: 16px; padding: 0 20px; background: var(--graphite); border-bottom: 1px solid var(--slate); color: var(--paper); }
-.brand { font-weight: 800; font-stretch: 85%; font-size: 19px; text-decoration: none; white-space: nowrap; margin-right: auto; padding-block: 10px; }
+.bar { position: fixed; inset: 0 0 auto; height: var(--bar); z-index: 10; display: flex; align-items: center; gap: 16px; padding: env(safe-area-inset-top) max(20px, var(--safe-r)) 0 max(20px, var(--safe-l)); background: var(--graphite); border-bottom: 1px solid var(--slate); color: var(--paper); }
+.brand { display: grid; min-width: 0; margin-right: auto; padding-block: 4px; text-decoration: none; line-height: 1.2; font-weight: 800; font-stretch: 85%; font-size: 19px; }
+.brand > span { white-space: nowrap; }
+.brand small { font-weight: 400; font-stretch: 100%; font-size: 12px; color: var(--radar); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv { white-space: nowrap; font-weight: 700; text-decoration: none; border: 1px solid var(--paper); border-radius: 2px; padding: 7px 14px; }
 .view { white-space: nowrap; }
-.menu, .tourView { display: none; }
+.menu { display: none; }
 #tour { position: static; display: block; inset: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
-#tour ol { display: flex; gap: 2px; }
-#tour a { display: flex; align-items: center; gap: 6px; padding: 10px 7px; font-size: 14px; text-decoration: none; border-bottom: 2px solid transparent; }
+#tour ul { display: flex; gap: 2px; }
+#tour a { display: flex; align-items: center; padding: 10px 6px; font-size: 14px; text-decoration: none; border-bottom: 2px solid transparent; }
 #tour a:hover { border-bottom-color: var(--slate); }
 #tour a[aria-current] { border-bottom-color: var(--signal); font-weight: 700; }
-.marker { width: 14px; height: 13px; flex: none; fill: var(--slate); }
-.marker text { font: 800 11px var(--sans); fill: var(--paper); }
-[aria-current] .marker { fill: var(--signal); }
-[aria-current] .marker text { fill: #14171d; }
 .site { display: flex; gap: 20px; }
 :root[data-view="3d"] .to3d, :root[data-view="text"] .toText, :root[data-nogl] .view, :root:not([data-view]) .view { display: none; }
+:root[data-view="3d"] .toContent, :root:not([data-view="3d"]) .toTextSkip { display: none; }
 
-@media (max-width: 1239px) {
+@media (max-width: 1279px) {
   .menu { display: block; }
-  #tour { display: none; position: fixed; inset: var(--bar) 0 auto auto; width: min(280px, 100%); max-height: calc(100dvh - var(--bar)); overflow: auto; background: var(--graphite); border: 1px solid var(--slate); border-width: 0 0 1px 1px; padding: 8px; }
+  #tour { display: none; position: fixed; inset: var(--bar) var(--safe-r) auto auto; width: min(280px, 100%); max-height: calc(100dvh - var(--bar)); overflow: auto; background: var(--graphite); border: 1px solid var(--slate); border-width: 0 0 1px 1px; padding: 8px; }
   #tour:popover-open { display: block; }
-  #tour ol { display: block; }
-  #tour a { font-size: 16px; gap: 12px; min-height: 44px; }
+  #tour ul { display: block; }
+  #tour a { font-size: 16px; min-height: 44px; }
 }
 @media (max-width: 599px) {
-  :root { --bar: 56px; }
-  .bar { gap: 8px; padding: 0 12px; }
-  .bar > .view { display: none; }
-  .tourView { display: block; padding: 8px 7px 0; border-top: 1px solid var(--slate); }
-  .tourView button { width: 100%; }
-  .brand { font-size: 16px; }
-  .bar button, .cv { font-size: 14px; padding: 6px 10px; }
+  .bar { gap: 6px; padding-inline: max(10px, var(--safe-l)) max(10px, var(--safe-r)); }
+  .brand { font-size: 15px; }
+  .brand small { font-size: 11px; line-height: 1.15; white-space: normal; max-width: 21ch; }
+  .brand .more { display: none; }
+  .bar button, .cv { font-size: 13px; padding: 4px 8px; min-height: 40px; }
+  .cv { display: flex; align-items: center; }
   .site { gap: 12px; font-size: 14px; }
 }
+@media (max-width: 359px) {
+  .brand small { display: none; }
+}
 
-/* ---------- the room behind ---------- */
-.room { position: fixed; inset: 0 0 auto; width: 100%; height: 100lvh; z-index: -1; display: block; opacity: 0; transition: opacity 0.6s; }
+/* ---------- the picture shown until the room is live ----------
+   The lead replaces --poster, --k1 and --k2 with the rendered pictures and their camera factors:
+   height = max(k1 * 100dvh, k2 * 100dvw). The defaults crop the present 1200x630 picture like "cover". */
+.poster { display: none; --poster: url(/images/og/workspace.jpg); --k1: 1; --k2: 0.525; background: var(--midnight) var(--poster) center / auto max(calc(var(--k1) * 100dvh), calc(var(--k2) * 100dvw)) no-repeat; }
+:root[data-view="3d"] .poster { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+:root[data-view="3d"][data-ready] .poster { visibility: hidden; transition: visibility 0s 0.4s; }
+:root[data-nogl] .poster { display: block; margin-top: var(--bar); height: min(60vh, 52.5vw); background-size: cover; }
+:root[data-nogl] main.tour { padding-top: 0; }
+
+/* ---------- the room ---------- */
+.room { position: fixed; top: 0; left: 0; z-index: 0; width: 100%; height: 100dvh; display: block; opacity: 0; transition: opacity 0.4s; touch-action: none; }
 .room[data-ready] { opacity: 1; }
-[data-stage] { position: fixed; z-index: -1; pointer-events: none; visibility: hidden; top: var(--bar); right: 0; bottom: 0; left: calc(var(--panel) + 48px); }
+.room[data-fading] { opacity: 0; transition-duration: 0.15s; }
+:root[data-view="3d"], :root[data-view="3d"] body { height: 100dvh; overflow: hidden; overscroll-behavior: none; }
+
+.back { position: fixed; z-index: 5; top: calc(var(--bar) + 8px); left: max(8px, var(--safe-l)); min-height: 44px; background: var(--graphite); font-weight: 700; }
+.controls { position: fixed; z-index: 4; right: max(8px, var(--safe-r)); bottom: max(8px, var(--safe-b)); display: flex; gap: 6px; }
+.controls button { display: grid; place-items: center; min-width: 40px; min-height: 40px; padding: 4px 8px; background: var(--graphite); }
+.controls svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.caption { position: fixed; z-index: 4; left: 50%; translate: -50% 0; bottom: calc(max(8px, var(--safe-b)) + 52px); width: max-content; max-width: min(720px, calc(100vw - 16px)); max-height: 30dvh; overflow: auto; padding: 8px 14px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 4px; font-size: 14px; line-height: 1.5; text-align: center; }
+.caption strong { font-size: 15px; }
+.caption a, .caption button { display: inline-block; min-height: 32px; padding-block: 4px; }
+.caption button { padding-inline: 10px; }
+.tag { position: fixed; z-index: 3; top: 0; left: 0; pointer-events: none; }
+/* drag and wheel go through to the canvas everywhere except on the controls themselves */
+.caption, .controls { pointer-events: none; }
+.caption :is(a, button), .controls button { pointer-events: auto; }
+.tag[data-ring] { outline: 2px solid var(--paper); outline-offset: 3px; border-radius: 4px; box-shadow: 0 0 0 8px rgb(16 26 46 / 0.7); }
+.tag span { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; white-space: nowrap; padding: 3px 10px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 2px; font-size: 14px; font-weight: 700; }
+.tag[data-low] span { bottom: auto; top: calc(100% + 10px); }
+/* reachable by keyboard and screen readers; the Tag shows where the focus is */
+.things { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root:has([data-docked="full"]) :is(.controls, .things, .tag) { visibility: hidden; }
+@media (pointer: coarse) {
+  .controls button, .back { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 599px), (max-height: 500px) {
+  .caption { font-size: 13px; }
+}
 
 /* ---------- the tour ---------- */
 main:focus { outline: none; }
-.tour section { position: relative; scroll-margin-top: var(--bar); }
-/* The camera only rests, and screens only dock, at or just past a section's own top. Jumps must land
-   there; 3D panels carry their own header padding. */
-html:root[data-view="3d"]:has(.tour) { scroll-padding-top: 0; }
-:root[data-view="3d"] .tour section { scroll-margin-top: -2px; }
+.tour section { position: relative; }
 .tour .panel > h2 { margin-bottom: 20px; }
 .tour .content > * + *, #arrival .panel > * + * { margin-top: 16px; }
 .tour .content > h3 { margin-top: 32px; }
@@ -195,46 +229,17 @@ html:root[data-view="3d"]:has(.tour) { scroll-padding-top: 0; }
 .shelf a:hover, .shelf a:focus-visible { translate: 0 -10px; }
 .shelf span { writing-mode: vertical-rl; font-weight: 700; font-stretch: 85%; font-size: 16px; white-space: nowrap; }
 
-/* ---------- 3D view: panels beside the room ---------- */
-:root[data-view="3d"] .tour section { min-height: 100svh; display: flex; align-items: center; padding: calc(var(--bar) + 24px) 24px 32px; }
-:root[data-view="3d"] .tour .panel { width: var(--panel); max-width: 100%; background: var(--graphite); border: 1px solid var(--slate); border-radius: 4px; padding: 28px; }
-:root[data-view="3d"] #arrival h1 { font-size: 64px; }
-
-@media (min-width: 1440px) {
-  :root { --panel: 460px; }
-}
-@media (max-width: 1439px) and (min-width: 1024px) {
-  :root { --panel: 400px; }
-}
-/* the three stops with a live screen last longer, and their panel stays put */
-@media (min-width: 1024px) and (min-height: 501px) {
-  :root[data-view="3d"] .tour section:has([data-screen]) { min-height: 170svh; align-items: flex-start; }
-  :root[data-view="3d"] .tour section:has([data-screen]) .panel { position: sticky; top: calc(var(--bar) + 24px); }
-}
-/* portrait and narrow: room on top, panels scroll over it */
-@media (max-width: 1023px) {
-  [data-stage] { left: 0; bottom: auto; height: 40svh; }
-  :root[data-view="3d"] .tour section { display: block; padding: calc(var(--bar) + 40svh) 0 0; }
-  :root[data-view="3d"] .tour .panel { width: 100%; border-width: 1px 0; border-radius: 0; padding: 24px 20px 32px; min-height: calc(100svh - var(--bar) - 40svh); }
-  :root[data-view="3d"] .tour .panel > * { max-width: 640px; margin-inline: auto; }
-  :root[data-view="3d"] #arrival h1 { font-size: 52px; }
-}
-/* phone on its side: room left, panel right */
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 600px) {
-  :root { --bar: 52px; }
-  [data-stage] { left: 0; right: 55%; bottom: 0; height: auto; }
-  :root[data-view="3d"] .tour section { display: flex; justify-content: flex-end; align-items: stretch; padding: var(--bar) 0 0; }
-  :root[data-view="3d"] .tour .panel { width: 55%; min-height: 0; border-width: 0 0 1px 1px; padding: 16px 20px 24px; }
-  :root[data-view="3d"] #arrival h1 { font-size: 34px; }
-  :root[data-view="3d"] #arrival .panel > * + * { margin-top: 8px; }
-  .terminal .screenIn { height: 280px; }
-}
+/* ---------- 3D view: the text stays in the document, out of sight and out of the tab order.
+   Only the docked screen shows. The h1 and the short profile stay readable for screen readers. */
+:root[data-view="3d"] .tour { position: fixed; inset: 0; z-index: 1; overflow: hidden; visibility: hidden; padding: 0; pointer-events: none; }
+:root[data-view="3d"] .tour :is(h1, .role, .profile) { visibility: visible; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-view="3d"] .tour :is([data-docked], [data-leaving]) { visibility: visible; pointer-events: auto; }
 
 /* ---------- text view: one calm document ---------- */
-:root:not([data-view="3d"]) .tour, .tour { padding-top: var(--bar); }
+:root:not([data-view="3d"]) #news .screen { max-width: 760px; }
+.tour { padding-top: var(--bar); }
 :root:not([data-view="3d"]) .tour section { padding: 72px 24px; max-width: 1120px; margin-inline: auto; }
-:root:not([data-view="3d"]) .tour section + section { border-top: 1px solid var(--slate); }
-:root[data-view="3d"] .tour { padding-top: 0; }
+:root:not([data-view="3d"]) .tour section + section, :root:not([data-view="3d"]) .tour .profile + section { border-top: 1px solid var(--slate); }
 @media (min-width: 900px) {
   :root:not([data-view="3d"]) .tour section:not(#arrival) .panel { display: grid; grid-template-columns: 280px minmax(0, 680px); gap: 0 48px; align-items: start; }
   :root:not([data-view="3d"]) #arrival .panel { max-width: 800px; margin-left: 0; }
@@ -319,48 +324,79 @@ html:has(.paper) .bar :focus-visible { outline-color: var(--paper); }
 .next { border-top: 1px solid #b4bdc9; padding-top: 24px; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before { transition: none !important; }
+  *:not(.room, .poster), *::before { transition: none !important; }
 }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }
 @media print {
-  .bar, .room, .terminal, .skip { display: none; }
+  .bar, .room, .poster, .terminal, .skip { display: none; }
 }
+
+/* ---------- notebook: paper pages ---------- */
+.notebook { background: #e9e2d0; color: #23211c; border-color: #b9ae93; }
+.notebook .screenIn { display: flex; flex-direction: column; min-height: 0; }
+.notebook .pages { flex: 1; min-height: 0; overflow: auto; }
+.page { padding: 20px 24px 20px 40px; background: linear-gradient(90deg, transparent 27px, #c9785f 27px 28px, transparent 28px); line-height: 1.6; }
+.page > * + * { margin-top: 12px; }
+.page h3 { font-size: 24px; border-bottom: 2px solid #c9bfa6; padding-bottom: 6px; }
+.page h4 { margin: 16px 0 4px; font-size: 17px; line-height: 1.3; }
+.page .meta { color: #4a4436; }
+.page .rows > li { border-color: #c9bfa6; }
+.notebook :focus-visible { outline-color: #23211c; }
+.turn { display: none; }
+/* text view: work and education have their own section above */
+:root:not([data-view="3d"]) .page:is([aria-label="Work"], [aria-label="Education"]) { display: none; }
+.notebook[data-docked] .page:not([data-current]), .notebook[data-leaving] .page:not([data-current]) { display: none; }
+.notebook:is([data-docked], [data-leaving]) .turn { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid #c9bfa6; font-size: 14px; }
+.turn button { border-color: #6d6450; min-height: 44px; }
+.turn button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+.notebook[data-docked] .page[data-current] { animation: turn 0.3s ease-out; transform-origin: left center; }
+@keyframes turn { from { opacity: 0.2; transform: perspective(900px) rotateY(-18deg); } }
 
 /* ---------- docked: exactly the glass of the device. Last, so it wins over every layout above. ---------- */
-@media (min-width: 1024px) {
-  :root[data-view="3d"] :is(#projects, #skills, #contact) { align-items: flex-start; }
-}
-:root .screen[data-docked] { position: fixed; z-index: 1; box-sizing: border-box; container-type: size; margin: 0; padding: 0; left: var(--screen-x); top: var(--screen-y); width: var(--screen-w); height: var(--screen-h); max-width: none; border: 0; border-radius: 0; overflow: hidden; animation: docked 0.25s ease-out; }
+:root [data-screen][data-docked] { position: fixed; z-index: 1; box-sizing: border-box; margin: 0; left: var(--screen-x); top: var(--screen-y); width: var(--screen-w); height: var(--screen-h); max-width: none; overflow: hidden; }
+:root .screen[data-docked] { container-type: size; padding: 0; border: 0; border-radius: 0; animation: docked 0.25s ease-out; }
 @keyframes docked { from { opacity: 0.4; } }
-.screen[data-docked] .screenIn { height: 100%; box-sizing: border-box; }
+.screen:is([data-docked], [data-leaving]) .screenIn { height: 100%; box-sizing: border-box; }
+
+/* too small on the object: the same content fills the view, below the Back button */
+:root [data-screen]:is([data-docked="full"], [data-leaving]) { position: fixed; z-index: 2; left: 0; top: calc(var(--bar) + 60px); width: 100%; height: calc(100dvh - var(--bar) - 60px); margin: 0; max-width: none; overflow: auto; padding-bottom: var(--safe-b); background-color: var(--midnight); border-width: 1px 0 0; border-radius: 0; }
+:root .notebook:is([data-docked="full"], [data-leaving]) { background-color: #e9e2d0; overflow: hidden; }
+:root .terminal:is([data-docked="full"], [data-leaving]) { overflow: hidden; background-color: #0b1220; }
+/* cqw must follow the narrow column, not the whole view: a phone held sideways would get giant type */
+.phone:is([data-docked="full"], [data-leaving]) .screenIn { container-type: inline-size; height: auto; max-width: 420px; margin-inline: auto; padding: 20px 24px; }
+.monitor:is([data-docked="full"], [data-leaving]) .screenIn { height: auto; }
 
 /* monitor: the desktop of screen-monitor.png, flagships on the first row */
-.monitor[data-docked] { background: var(--midnight) repeating-radial-gradient(circle at 89% 106%, transparent 0 calc(10.6cqw - 1px), rgb(143 185 189 / 0.09) calc(10.6cqw - 1px) 10.6cqw); }
-.monitor[data-docked] .menubar { padding: 1.3cqw 2.5cqw; font-size: max(14px, 2.1cqw); }
-.monitor[data-docked] .menubar span + span { font-size: max(12px, 1.6cqw); }
-.monitor[data-docked] .tiles { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: 1.45fr 1fr; gap: 1cqw; padding: 2cqh 2.5cqw; }
-.monitor[data-docked] li { grid-column: span 3; min-height: 0; }
-.monitor[data-docked] li.major { grid-column: span 4; }
-.monitor[data-docked] a { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1cqh; height: 100%; padding: 0 0.5cqw; text-align: center; border: 1px solid transparent; }
-.monitor[data-docked] a:hover, .monitor[data-docked] a:focus-visible { border-color: var(--slate); background: rgb(34 49 79 / 0.5); }
-.monitor[data-docked] .icon { width: 17cqh; flex: none; border-width: 1px 1px 5px; }
-.monitor[data-docked] .major .icon { width: 24cqh; }
-.monitor[data-docked] .name { font-size: max(13px, 2cqw); }
-.monitor[data-docked] .major .name { font-size: max(16px, 2.7cqw); }
-.monitor[data-docked] .line { font-size: max(12px, 1.65cqw); max-width: 24ch; text-wrap: balance; }
+.monitor[data-docked]:not([data-docked="full"]) { background: var(--midnight) repeating-radial-gradient(circle at 89% 106%, transparent 0 calc(10.6cqw - 1px), rgb(143 185 189 / 0.09) calc(10.6cqw - 1px) 10.6cqw); }
+.monitor[data-docked]:not([data-docked="full"]) {
+  .menubar { padding: 1.3cqw 2.5cqw; font-size: max(14px, 2.1cqw); }
+  .menubar span + span { font-size: max(12px, 1.6cqw); }
+  .tiles { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: 1.45fr 1fr; gap: 1cqw; padding: 2cqh 2.5cqw; }
+  li { grid-column: span 3; min-height: 0; }
+  li.major { grid-column: span 4; }
+  a { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1cqh; height: 100%; padding: 0 0.5cqw; text-align: center; border: 1px solid transparent; }
+  a:hover, a:focus-visible { border-color: var(--slate); background: rgb(34 49 79 / 0.5); }
+  .icon { width: 17cqh; flex: none; border-width: 1px 1px 5px; }
+  .major .icon { width: 24cqh; }
+  .name { font-size: max(13px, 2cqw); }
+  .major .name { font-size: max(16px, 2.7cqw); }
+  .line { font-size: max(12px, 1.65cqw); max-width: 24ch; text-wrap: balance; }
+}
 
 /* laptop: screen-laptop.png, 38px type on a 1600px wide screen */
-.terminal[data-docked] .screenIn { height: 100%; font-size: max(13px, 2.15cqw); line-height: 1.45; }
+.terminal:is([data-docked], [data-leaving]) .screenIn { height: 100%; font-size: max(13px, 2.15cqw); line-height: 1.45; }
 .terminal[data-docked] .scroll { padding: 3.5cqh 3.7cqw 1cqh; }
 .terminal[data-docked] .chips { padding-inline: 3.7cqw; }
 .terminal[data-docked] .chips button { min-height: 28px; }
 
 /* phone: screen-phone.png */
-.phone[data-docked] .screenIn { padding: 9cqw 6.7cqw 0; overflow: auto; scrollbar-width: thin; }
-.phone[data-docked] .where { margin-bottom: 8cqw; }
-.phone[data-docked] .apps a, .phone[data-docked] .apps button { height: 27cqw; min-height: 0; }
+.phone[data-docked]:not([data-docked="full"]) {
+  .screenIn { padding: 9cqw 6.7cqw 0; overflow: auto; scrollbar-width: thin; }
+  .where { margin-bottom: 8cqw; }
+  .apps a, .apps button { height: 27cqw; min-height: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
-  :root .screen { animation: none !important; transition: none !important; }
+  :root .screen, :root .page { animation: none !important; transition: none !important; }
 }

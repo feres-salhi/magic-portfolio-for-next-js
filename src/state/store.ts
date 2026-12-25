@@ -1,37 +1,31 @@
 import { useSyncExternalStore } from "react";
 
-/** Tour order. Index is also the camera progress value. */
-export const SCENES = [
-  "arrival",
-  "intro",
-  "projects",
-  "skills",
-  "hardware",
-  "library",
-  "achievements",
-  "contact",
-  "about",
-] as const;
-export type SceneId = (typeof SCENES)[number];
-
 export interface WorkspaceState {
-  scene: SceneId;
   /** pending until the browser has been checked; text means no canvas at all */
   mode: "pending" | "3d" | "text";
+  /** the 3D room is on screen */
   ready: boolean;
-  /** GLB node name under the pointer or keyboard focus, e.g. "book_agentwarden" */
+  /** what the camera is doing; written by src/three only */
+  camera: "intro" | "free" | "travelling" | "focused";
+  /** id of the item the camera is at or on its way to (see items.ts); written by src/ui/nav.ts only */
+  focus: string | null;
+  /** id of the item under the pointer or keyboard focus */
   hovered: string | null;
   openProject: string | null;
   lampOn: boolean;
+  /** the visitor stopped the moving news text */
+  newsPaused: boolean;
 }
 
 const initial: WorkspaceState = {
-  scene: "arrival",
   mode: "pending",
   ready: false,
+  camera: "free",
+  focus: null,
   hovered: null,
   openProject: null,
   lampOn: false,
+  newsPaused: false,
 };
 
 let state = initial;

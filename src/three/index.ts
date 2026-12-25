@@ -1,25 +1,81 @@
-import { Color, NeutralToneMapping, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, WebGLRenderer } from "three";
-import { getState, SCENES, setState, subscribe } from "../state/store";
-import { createRig, type View } from "./camera";
-import { createInteractions } from "./interact";
-import { loadRoom } from "./load";
-import { clamp, damp, dockable, progressAt } from "./math";
+import {
+  Box3,
+  Color,
+  NeutralToneMapping,
+  type Object3D,
+  PerspectiveCamera,
+  Raycaster,
+  Scene,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { itemById } from "../state/items";
+import { getState, setState, subscribe } from "../state/store";
+import { type Controller, createController } from "./camera";
+import { createProps, findThings, type Thing } from "./interact";
+import { loadRoom, type Room } from "./load";
+import { clamp, dockable, isDrag } from "./math";
+import { createNewsScreen } from "./news";
 import { createDock, screenRect } from "./screens";
+import { copyShot, createShot } from "./transition";
 
 export interface MountOptions {
   onReady(): void;
   onFail(reason: string): void;
-  onActivate(name: string): void;
+  /** an item (or "lamp") was clicked */
+  onActivate(id: string): void;
+  /** a click on empty space or a zoom out while focused */
+  onExit(): void;
 }
 
-const IGNORE = "a, button, input, dialog, [data-panel], [data-screen]";
-const YAW = 0.2;
-const PITCH = 0.12;
+interface Api {
+  turn(direction: -1 | 1): void;
+  reset(): void;
+  rectOfItem(id: string): DOMRect | null;
+  faceItem(id: string): void;
+  screenRectOf(node: string): DOMRect | null;
+}
 
-let rectOf: ((name: string) => DOMRect | null) | null = null;
+let api: Api | null = null;
+const frameListeners = new Set<() => void>();
 
 /** Where a screen currently is in the viewport, for the dialog that grows out of it. */
-export const screenRectOf = (name: string): DOMRect | null => rectOf?.(name) ?? null;
+export const screenRectOf = (node: string): DOMRect | null => api?.screenRectOf(node) ?? null;
+export const turn = (direction: -1 | 1) => api?.turn(direction);
+export const reset = () => api?.reset();
+export const rectOfItem = (id: string): DOMRect | null => api?.rectOfItem(id) ?? null;
+export const faceItem = (id: string) => api?.faceItem(id);
+export function onFrame(cb: () => void): () => void {
+  frameListeners.add(cb);
+  return () => void frameListeners.delete(cb);
+}
+
+export function canRun3D(): boolean {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
+}
+
+/** drawing-buffer pixels we are willing to fill at rest */
+const PIXEL_BUDGET = 3.7e6;
+const KEYS: Record<string, [turn: number, walk: number]> = {
+  ArrowLeft: [-1, 0],
+  KeyA: [-1, 0],
+  ArrowRight: [1, 0],
+  KeyD: [1, 0],
+  ArrowUp: [0, 1],
+  KeyW: [0, 1],
+  ArrowDown: [0, -1],
+  KeyS: [0, -1],
+};
+/** a hit on a group box gives way to what stands inside it */
+const GROUPS = new Set(["library", "achievements", "hardware"]);
+const inGroup = (id: string) => id.startsWith("book-") || id.startsWith("award-") || id === "lamp";
 
 export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => void {
   let renderer: WebGLRenderer;
@@ -30,51 +86,77 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     return () => {};
   }
   renderer.toneMapping = NeutralToneMapping;
+  canvas.style.touchAction = "none";
 
   const abort = new AbortController();
   const { signal } = abort;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const camera = new PerspectiveCamera(35, 1, 0.05, 30);
+  const camera = new PerspectiveCamera(50, 1, 0.05, 30);
   const scene = new Scene();
   scene.background = new Color(0x101a2e); // unlike a clear colour, survives a context restore
   const dock = createDock();
   const cleanups: (() => void)[] = [];
 
   let raf = 0;
-  let last = 0;
+  let lastRender = 0;
+  let urgent = true;
+  let active = false;
+  let ambient = false;
   let frames = 0;
   let dead = false;
   let lost = false;
   let lostTimer = 0;
-  let dirty = true;
-  let dpr = Math.min(devicePixelRatio, 1.5);
-  let slow = 0;
-  let timed = 0;
-  let draw: ((dt: number) => boolean) | null = null;
+  let controller: Controller | null = null;
+  let draw: ((dt: number, t: number, forced: boolean) => void) | null = null;
 
-  const invalidate = () => {
-    if (!raf && draw && !dead && !lost) raf = requestAnimationFrame(frame);
+  // resolution: `motion` follows the frame rate, `rest` is the sharpest the budget allows
+  let restDpr = 1;
+  let motionDpr = 1.5;
+  let dpr = 1;
+  let window8 = 0;
+  let fast = 0;
+  const times = new Float32Array(600);
+  let timed = 0;
+
+  const schedule = () => {
+    if (!raf && draw && !dead && !lost && !document.hidden) raf = requestAnimationFrame(frame);
   };
+  const invalidate = () => {
+    urgent = true;
+    schedule();
+  };
+
+  function adapt(interval: number) {
+    times[timed++ % times.length] = interval;
+    window8 = ((window8 << 1) | (interval > 20 ? 1 : 0)) & 0xff;
+    let slow = 0;
+    for (let bits = window8; bits; bits &= bits - 1) slow++;
+    fast = interval < 18 ? fast + 1 : 0;
+    // half of the last eight: a single stall costs no resolution
+    if (slow >= 4 && motionDpr > 0.75) {
+      motionDpr = Math.max(0.75, motionDpr - 0.25);
+      window8 = 0;
+    } else if (fast >= 180 && motionDpr < restDpr) {
+      motionDpr = Math.min(restDpr, motionDpr + 0.25);
+      fast = 0;
+    }
+  }
 
   function frame(t: number) {
     raf = 0;
-    const interval = last ? t - last : 0;
-    last = t;
-    // only back-to-back frames say anything about speed; never steps back up
-    if (interval && interval < 250) {
-      // count slow frames, not their sum: one long stall must not cost resolution
-      if (interval > 20) slow++;
-      if (++timed === 30) {
-        if (slow > 15 && dpr > 0.75) {
-          dpr = Math.max(0.75, dpr - 0.25);
-          dirty = true;
-        }
-        slow = timed = 0;
-      }
+    // only the ticker, lamps and window lights: 30 fps is plenty
+    if (!urgent && !active && t - lastRender < 30) return schedule();
+    const forced = urgent;
+    urgent = false;
+    const interval = lastRender ? t - lastRender : 0;
+    if (active && interval && interval < 250) adapt(interval);
+    lastRender = t;
+    draw!(interval ? Math.min(interval / 1000, 0.1) : 1 / 60, t, forced);
+    if (active || ambient) schedule();
+    else {
+      controller!.rest();
+      lastRender = 0;
     }
-    frames++;
-    if (draw!(interval ? interval / 1000 : 1 / 60)) invalidate();
-    else last = slow = timed = 0;
   }
 
   const dispose = () => {
@@ -90,10 +172,11 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     setTimeout(() => {
       if (!canvas.isConnected) renderer.forceContextLoss();
     });
-    rectOf = null;
-    document.documentElement.style.cursor = "";
+    api = null;
+    canvas.style.cursor = "";
+    canvas.removeAttribute("data-fading");
     delete (window as { __room?: unknown }).__room;
-    setState({ ready: false, hovered: null });
+    setState({ ready: false, hovered: null, camera: "free" });
   };
   const fail = (reason: string) => {
     if (dead) return;
@@ -107,7 +190,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       e.preventDefault();
       lost = true;
       cancelAnimationFrame(raf);
-      raf = last = 0;
+      raf = lastRender = 0;
       dock.clear();
       lostTimer = window.setTimeout(() => fail("context-lost"), 3000);
     },
@@ -118,251 +201,459 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     () => {
       clearTimeout(lostTimer);
       lost = false;
-      dirty = true;
       invalidate();
     },
     { signal },
   );
 
-  async function start() {
-    const room = await loadRoom(renderer, signal);
-    if (dead) return room.dispose();
-    cleanups.push(room.dispose);
-    scene.add(room.scene);
-    const rig = createRig(room.anchors.poses);
-    const interactions = createInteractions(room);
-    await renderer.compileAsync(scene, camera);
-    if (dead) return;
+  /** Reduced motion: no flights, the picture changes in the middle of a short fade. */
+  const fade = (cut: () => void) => {
+    if (!reduced.matches) return false;
+    canvas.setAttribute("data-fading", "");
+    const timers = [
+      setTimeout(() => {
+        cut();
+        invalidate();
+      }, 75),
+      setTimeout(() => canvas.removeAttribute("data-fading"), 150),
+    ];
+    cleanups.push(() => timers.forEach(clearTimeout));
+    return true;
+  };
 
-    const stageEl = document.querySelector<HTMLElement>("[data-stage]");
-    const sections = SCENES.map((id) => document.querySelector<HTMLElement>(`[data-scene="${id}"]`));
-    let tops: number[] = [];
-    let stage = { x: 0, y: 0, width: 1, height: 1 };
-    let width = 0;
-    let height = 0;
+  function run(room: Room) {
+    const things = findThings(room);
+    const props = createProps(room, things);
+    cleanups.push(props.dispose);
+    const all = [...things.values()];
+    const hits = all.flatMap((t) => (t.hit ? [t.hit] : []));
+    const cam = createController(
+      room.anchors,
+      new Map(all.map((t) => [t.id, t.face])),
+      hits.map((h) => new Box3().setFromObject(h).expandByScalar(0.05)),
+      fade,
+    );
+    controller = cam;
+    const newsThing = things.get("news");
+    const newsNode = room.nodes.get("screen_news");
+    const news = newsNode && createNewsScreen(newsNode, { invalidate, reduced });
+    if (news) cleanups.push(news.dispose);
+
+    let width = 1;
+    let height = 1;
+    let offset = { x: 0, y: 0 };
+    let sizeDirty = true;
     let sized = "";
-
     const measure = () => {
-      dirty = false;
+      sizeDirty = false;
       const c = canvas.getBoundingClientRect();
-      const s = stageEl?.getBoundingClientRect();
       width = Math.max(1, Math.round(c.width));
       height = Math.max(1, Math.round(c.height));
-      stage =
-        s && s.width > 0 && s.height > 0
-          ? { x: s.left - c.left, y: s.top - c.top, width: s.width, height: s.height }
-          : { x: 0, y: 0, width, height };
-      const key = [width, height, dpr, stage.x, stage.y, stage.width, stage.height].join();
-      if (key !== sized) {
-        sized = key;
-        dock.clear(); // held section heights are stale after a viewport change
-        renderer.setPixelRatio(dpr);
-        renderer.setSize(width, height, false);
-      }
-      let previous = 0;
-      tops = sections.map((el) => {
-        previous = el ? el.getBoundingClientRect().top + scrollY : previous;
-        return previous;
-      });
+      offset = { x: c.left, y: c.top };
+      restDpr = Math.min(devicePixelRatio, 2, Math.sqrt(PIXEL_BUDGET / (width * height)));
+      motionDpr = Math.min(motionDpr, restDpr);
+      cam.resize(width, height);
     };
-    measure();
+    const resize = (next: number) => {
+      const key = `${width} ${height} ${next}`;
+      if (key === sized) return false;
+      sized = key;
+      dpr = next;
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(width, height, false);
+      return true;
+    };
+    const place = () => {
+      const { p, q, fov } = cam.shot;
+      camera.position.copy(p);
+      camera.quaternion.copy(q);
+      camera.fov = fov;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    };
+    const toViewport = (r: ReturnType<typeof screenRect>) =>
+      r && new DOMRect(r.x + offset.x, r.y + offset.y, r.width, r.height);
 
-    let current = progressAt(scrollY, tops, height);
-    if (reduced.matches) current = Math.round(current);
-    const parallax: [number, number] = [0, 0];
-    const look: [number, number] = [0, 0];
-    const pointer: [number, number] = [0, 0];
-    const dragged: [number, number] = [0, 0];
-    let down: { x: number; y: number; mouse: boolean; moved: boolean } | null = null;
-    let mouse: { x: number; y: number; over: boolean } | null = null;
+    // ---- input state ----
+    const pointers = new Map<number, { x: number; y: number }>();
+    let press: { x: number; y: number; t: number; moved: boolean; touch: boolean } | null = null;
+    let pinched = false;
+    let pinchFrom = 0;
+    let pinch = 0;
+    const velocity = [0, 0];
+    let mouse: { x: number; y: number } | null = null;
     let picked: string | null = null;
-    let docked = false;
-    const zero: [number, number] = [0, 0];
-
-    const view = (): View => ({
-      progress: current,
-      portrait: width < height,
-      width,
-      height,
-      stage,
-      parallax,
-      look,
-    });
+    const held = new Set<string>();
+    let zoomedOut = 0;
+    let exited = false;
+    let swallow = false;
+    let waiting = true; // the first picture stays still while it is crossfaded
+    let intro = false;
+    let touched = !matchMedia("(pointer: coarse)").matches;
+    let moveAt = -1e9;
+    const shown = createShot();
+    const at = new Vector3();
 
     const raycaster = new Raycaster();
     const ndc = new Vector2();
-    const pick = (x: number, y: number): string | null => {
+    const owner = (o: Object3D | null): Thing | undefined => {
+      while (o && !hits.includes(o)) o = o.parent;
+      return all.find((t) => t.hit === o);
+    };
+    const pick = (x: number, y: number, touch: boolean): string | null => {
       if (getState().openProject !== null) return null;
-      const c = canvas.getBoundingClientRect();
-      ndc.set(((x - c.left) / c.width) * 2 - 1, 1 - ((y - c.top) / c.height) * 2);
+      ndc.set(((x - offset.x) / width) * 2 - 1, 1 - ((y - offset.y) / height) * 2);
       raycaster.setFromCamera(ndc, camera);
-      let o: Object3D | null = raycaster.intersectObjects(room.hits, true)[0]?.object ?? null;
-      while (o && !room.hits.includes(o)) o = o.parent;
-      return o ? (o.userData.name as string).slice(4) : null;
+      const found = raycaster.intersectObjects(hits, true).map((i) => owner(i.object)!.id);
+      if (found.length) return (GROUPS.has(found[0]) && found.find(inGroup)) || found[0];
+      if (!touch) return null;
+      let best: string | null = null;
+      let nearest = Infinity;
+      for (const t of all) {
+        const r = screenRect(t.box, camera, width, height);
+        if (!r) continue;
+        const dx = Math.abs(x - offset.x - r.x - r.width / 2);
+        const dy = Math.abs(y - offset.y - r.y - r.height / 2);
+        if (dx > Math.max(44, r.width) / 2 || dy > Math.max(44, r.height) / 2) continue;
+        if (Math.hypot(dx, dy) < nearest) {
+          nearest = Math.hypot(dx, dy);
+          best = t.id;
+        }
+      }
+      return best;
     };
     const hover = () => {
-      const name = mouse?.over && !down?.moved ? pick(mouse.x, mouse.y) : null;
+      const id = mouse && !press?.moved ? pick(mouse.x, mouse.y, false) : null;
+      const focus = getState().focus;
+      canvas.style.cursor = id && id !== focus ? "pointer" : focus ? "default" : press?.moved ? "grabbing" : "grab";
       // write only on change, so keyboard focus set by the interface is not overwritten
-      if (name === picked) return;
-      picked = name;
-      document.documentElement.style.cursor = name ? "pointer" : "";
-      setState({ hovered: name });
+      if (id === picked) return;
+      picked = id;
+      setState({ hovered: id });
+    };
+    const tap = (x: number, y: number, touch: boolean) => {
+      const id = pick(x, y, touch);
+      const focus = getState().focus;
+      if (id && id !== focus) options.onActivate(id);
+      else if (!id && focus) options.onExit();
     };
 
-    const ease = (pair: [number, number], goal: readonly [number, number], dt: number) => {
-      let moving = false;
-      for (const i of [0, 1] as const) {
-        pair[i] = damp(pair[i], goal[i], dt, 6);
-        moving ||= pair[i] !== goal[i];
+    const played = () => {
+      try {
+        sessionStorage.setItem("intro", "1");
+      } catch {
+        // storage blocked: the intro may play again
       }
-      return moving;
+    };
+    /** Any input cuts the intro short. True if this one did, and is used up. */
+    const skip = () => {
+      if (!intro || (!waiting && cam.mode !== "intro")) return false;
+      intro = waiting = false;
+      played();
+      cam.skip();
+      invalidate();
+      return true;
     };
 
-    draw = (dt) => {
-      if (dirty) measure();
+    draw = (dt, t, forced) => {
+      if (sizeDirty) measure();
       const state = getState();
-      const snap = reduced.matches;
-      const target = progressAt(scrollY, tops, height);
-      const goal = snap ? Math.round(target) : target;
-      current = snap ? goal : damp(current, goal, dt);
-      const index = Math.round(goal);
-      setState({ scene: SCENES[index] });
-      let moving = current !== goal;
-      moving = interactions.update(state, index, dt, snap) || moving;
+      if (!waiting && state.focus !== cam.focus) {
+        cam.setFocus(state.focus);
+        zoomedOut = 0;
+        exited = false;
+        held.clear();
+      }
+      let turnKey = 0;
+      let walkKey = 0;
+      for (const code of held) {
+        turnKey += KEYS[code][0];
+        walkKey += KEYS[code][1];
+      }
+      cam.keys(clamp(turnKey, -1, 1), clamp(walkKey, -1, 1));
+      const flying = cam.update(Math.min(dt, 0.05));
+      place();
 
-      // Which screens of this stop could dock, judged from the pose without any pointer offset
-      const wanted: [HTMLElement, string][] = [];
-      const atStop = current === goal && Number.isInteger(current);
-      if (atStop) {
-        rig(camera, { ...view(), parallax: zero, look: zero });
-        for (const el of sections[current]?.querySelectorAll<HTMLElement>("[data-screen]") ?? []) {
-          const name = el.dataset.screen!;
-          const node = room.nodes.get(`screen_${name}`);
-          const r = node && screenRect(node, camera, width, height);
-          if (r && dockable(name, r.width)) wanted.push([el, name]);
+      const { p, q, fov } = cam.shot;
+      const changed = !shown.p.equals(p) || !shown.q.equals(q) || shown.fov !== fov;
+      copyShot(shown, cam.shot);
+      const prop = props.update(state, dt, camera, reduced.matches, !touched && !reduced.matches);
+
+      let ticking = false;
+      if (news && newsThing && state.openProject === null) {
+        const depth = -at.copy(newsThing.face.p).applyMatrix4(camera.matrixWorldInverse).z;
+        const x = at.applyMatrix4(camera.projectionMatrix).x;
+        if (depth > camera.near && Math.abs(x) < 1.6) {
+          ticking = news.update(dt, height / 2 / Math.tan((camera.fov * Math.PI) / 360) / depth);
         }
       }
-      docked = wanted.length > 0;
 
-      const still = snap || docked || state.openProject !== null;
-      if (snap) {
-        parallax.fill(0);
-        look.fill(0);
-      } else {
-        moving = ease(parallax, still ? zero : pointer, dt) || moving;
-        moving = ease(look, still || !down?.mouse ? zero : dragged, dt) || moving;
+      if (changed || prop.moving || pointers.size) moveAt = t;
+      const before = active;
+      active = flying || prop.moving || held.size > 0 || t - moveAt < 200;
+      ambient = prop.ambient || ticking;
+      const resized = resize(active ? motionDpr : restDpr);
+
+      const item = cam.mode === "focused" ? itemById(cam.focus) : undefined;
+      const el = item?.screen ? document.querySelector<HTMLElement>(`[data-screen="${item.screen}"]`) : null;
+      const rect = el && toViewport(screenRect(things.get(item!.id)!.quad, camera, width, height));
+      if (rect) dock.dock(el, rect, !dockable(item!.screen!, rect.width));
+      else dock.clear();
+
+      if (forced || resized || changed || prop.changed || ticking) {
+        renderer.render(scene, camera);
+        frames++;
       }
-      rig(camera, view());
-
-      // the lid must have finished opening before the laptop screen is where the DOM will go
-      if (docked && !moving) {
-        const c = canvas.getBoundingClientRect();
-        for (const [el, name] of wanted) {
-          const r = screenRect(room.nodes.get(`screen_${name}`)!, camera, width, height)!;
-          dock.dock(el, { ...r, x: r.x + c.left, y: r.y + c.top });
-        }
-      } else dock.clear();
-
-      renderer.render(scene, camera);
+      setState({ camera: cam.mode });
+      if (changed || resized) for (const cb of frameListeners) cb();
       // the room moved under a resting mouse
-      if (!moving) hover();
-      return moving;
+      if (before && !active && mouse) hover();
     };
 
-    rectOf = (name) => {
-      const node = room.nodes.get(name.startsWith("screen_") ? name : `screen_${name}`);
-      const r = node && screenRect(node, camera, width, height);
-      if (!r) return null;
-      const c = canvas.getBoundingClientRect();
-      return new DOMRect(r.x + c.left, r.y + c.top, r.width, r.height);
+    api = {
+      turn(direction) {
+        if (skip()) return;
+        cam.turn(direction);
+        invalidate();
+      },
+      reset() {
+        if (skip()) return;
+        cam.reset();
+        invalidate();
+      },
+      faceItem(id) {
+        skip();
+        cam.face(id);
+        invalidate();
+      },
+      rectOfItem(id) {
+        const thing = things.get(id);
+        return thing ? toViewport(screenRect(thing.box, camera, width, height)) : null;
+      },
+      screenRectOf(node) {
+        const thing = all.find((t) => t.node.userData.name === node || t.node.userData.name === `screen_${node}`);
+        return thing ? toViewport(screenRect(thing.quad, camera, width, height)) : null;
+      },
     };
 
-    const ignored = (e: Event) => e.target instanceof Element && e.target.closest(IGNORE) !== null;
-    const on = <K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[K]) => void) =>
-      addEventListener(type, fn, { signal, passive: type !== "pointerdown" });
-
-    on("scroll", invalidate);
-    on("pointermove", (e) => {
-      if (e.pointerType !== "mouse") {
-        if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
-        return;
-      }
-      mouse = { x: e.clientX, y: e.clientY, over: !ignored(e) };
-      pointer[0] = clamp((e.clientX / innerWidth) * 2 - 1, -1, 1);
-      pointer[1] = clamp((e.clientY / height) * 2 - 1, -1, 1);
-      if (down) {
-        const dx = e.clientX - down.x;
-        const dy = e.clientY - down.y;
-        if (Math.hypot(dx, dy) > 5) down.moved = true;
-        if (down.moved) {
-          dragged[0] = clamp(dx * 0.002, -YAW, YAW);
-          dragged[1] = clamp(dy * 0.002, -PITCH, PITCH);
-        }
-      }
-      hover();
-      if (!reduced.matches && !docked && getState().openProject === null) invalidate();
-    });
-    on("pointerdown", (e) => {
-      if (e.button !== 0 || ignored(e)) return;
-      const isMouse = e.pointerType === "mouse";
-      if (isMouse) e.preventDefault(); // a drag must not select page text
-      dragged.fill(0);
-      down = { x: e.clientX, y: e.clientY, mouse: isMouse, moved: false };
-    });
-    on("pointerup", (e) => {
-      const tap = down && !down.moved && !ignored(e);
-      down = null;
-      invalidate();
-      const name = tap ? pick(e.clientX, e.clientY) : null;
-      if (name) options.onActivate(name);
-    });
-    on("pointercancel", () => {
-      down = null;
-      invalidate();
-    });
-    document.documentElement.addEventListener(
-      "pointerleave",
+    // ---- events ----
+    // first in line, so that the input which skips the intro does nothing else
+    addEventListener(
+      "pointerdown",
       () => {
-        mouse = down = null;
-        pointer.fill(0);
-        hover();
+        swallow = skip();
+        touched = true;
+      },
+      { signal, capture: true },
+    );
+    canvas.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button > 0 || swallow) return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        const touch = e.pointerType === "touch";
+        if (pointers.size === 1) {
+          press = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: false, touch };
+          pinched = false;
+          velocity[0] = velocity[1] = 0;
+          cam.fling(0, 0);
+        } else if (pointers.size === 2) {
+          const [a, b] = [...pointers.values()];
+          pinch = pinchFrom = Math.hypot(a.x - b.x, a.y - b.y);
+          pinched = true;
+        }
         invalidate();
       },
       { signal },
     );
+    canvas.addEventListener(
+      "pointermove",
+      (e) => {
+        if (e.pointerType === "mouse") mouse = { x: e.clientX, y: e.clientY };
+        const point = pointers.get(e.pointerId);
+        if (!point) {
+          if (mouse) hover();
+          return;
+        }
+        const dx = e.clientX - point.x;
+        const dy = e.clientY - point.y;
+        point.x = e.clientX;
+        point.y = e.clientY;
+        if (pointers.size > 1) {
+          const [a, b] = [...pointers.values()];
+          const distance = Math.hypot(a.x - b.x, a.y - b.y);
+          if (!getState().focus) cam.zoomBy(pinch / Math.max(1, distance));
+          else if (distance < pinchFrom * 0.8 && !exited) {
+            exited = true;
+            options.onExit();
+          }
+          pinch = distance;
+        } else if (press) {
+          press.moved ||= isDrag(e.clientX - press.x, e.clientY - press.y, press.touch);
+          if (!press.moved) return;
+          // grabbing the room: the angle under the finger follows the finger
+          const k = (camera.fov * Math.PI) / 180 / height;
+          cam.look(dx * k, dy * k);
+          const seconds = Math.max(0.008, (e.timeStamp - press.t) / 1000);
+          press.t = e.timeStamp;
+          velocity[0] += ((dx * k) / seconds - velocity[0]) * 0.5;
+          velocity[1] += ((dy * k) / seconds - velocity[1]) * 0.5;
+          hover();
+        }
+        invalidate();
+      },
+      { signal },
+    );
+    const release = (e: PointerEvent) => {
+      if (!pointers.delete(e.pointerId)) return;
+      if (pointers.size) {
+        // one finger left after a pinch keeps dragging, and can no longer be a tap
+        if (press) press = { ...press, moved: true, t: e.timeStamp };
+        return;
+      }
+      const was = press;
+      press = null;
+      if (e.type === "pointerup" && was && !was.moved && !pinched) tap(e.clientX, e.clientY, was.touch);
+      else if (was?.moved && !pinched && !reduced.matches && e.timeStamp - was.t < 80) cam.fling(velocity[0], velocity[1]);
+      invalidate();
+    };
+    canvas.addEventListener("pointerup", release, { signal });
+    canvas.addEventListener("pointercancel", release, { signal });
+    canvas.addEventListener("lostpointercapture", release, { signal });
+    canvas.addEventListener(
+      "pointerleave",
+      () => {
+        mouse = null;
+        hover();
+      },
+      { signal },
+    );
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        if (e.ctrlKey || e.metaKey) return; // the browser's own zoom
+        e.preventDefault();
+        if (skip()) return;
+        const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1);
+        if (!getState().focus) cam.zoomBy(Math.exp(clamp(delta, -200, 200) * 0.0015));
+        else {
+          zoomedOut = Math.max(0, zoomedOut + delta);
+          if (zoomedOut > 60 && !exited) {
+            exited = true;
+            options.onExit();
+          }
+        }
+        invalidate();
+      },
+      { signal, passive: false },
+    );
+    addEventListener(
+      "keydown",
+      (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return held.clear();
+        const used = skip();
+        if (used || !(e.code in KEYS) || getState().focus) return;
+        const target = e.target instanceof Element ? e.target : null;
+        if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-screen]')) return;
+        if (document.querySelector("dialog[open]")) return;
+        e.preventDefault();
+        held.add(e.code);
+        invalidate();
+      },
+      { signal },
+    );
+    addEventListener(
+      "keyup",
+      (e) => {
+        if (held.delete(e.code)) invalidate();
+      },
+      { signal },
+    );
+    addEventListener("blur", () => held.clear(), { signal });
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (!document.hidden) return invalidate();
+        cancelAnimationFrame(raf);
+        raf = lastRender = 0;
+        held.clear();
+        cam.rest();
+      },
+      { signal },
+    );
     reduced.addEventListener("change", invalidate, { signal });
-
     const observer = new ResizeObserver(() => {
-      dirty = true;
+      sizeDirty = true;
       invalidate();
     });
-    for (const el of [canvas, stageEl, document.body, ...sections]) if (el) observer.observe(el);
+    observer.observe(canvas);
     cleanups.push(() => observer.disconnect(), subscribe(invalidate));
 
-    if (location.hash.includes("debug")) {
+    if (new URLSearchParams(location.search).has("debug")) {
       (window as { __room?: unknown }).__room = {
-        info: renderer.info,
+        camera,
+        rectOfItem,
+        info: () => renderer.info,
         get frames() {
           return frames;
         },
         get dpr() {
           return dpr;
         },
+        /** intervals of the last moving frames, ms, oldest first */
+        get times() {
+          const n = Math.min(timed, times.length);
+          return Array.from({ length: n }, (_, i) => times[(timed - n + i) % times.length]);
+        },
+        setPose(name: "home" | "start") {
+          intro = waiting = false;
+          cam.begin(name === "start");
+          invalidate();
+        },
+        state: () => ({ mode: cam.mode, focus: cam.focus, ...cam.free, p: cam.free.p.toArray(), shot: cam.shot.p.toArray() }),
       };
     }
 
-    draw(0); // first picture before the reveal
-    frames++;
+    // the head script decided which poster it showed; a second mount on this page starts at home
+    try {
+      intro = document.documentElement.dataset.poster === "start" && sessionStorage.getItem("intro") !== "1";
+    } catch {
+      intro = document.documentElement.dataset.poster === "start";
+    }
+    measure();
+    cam.begin(intro);
+    draw(0, 0, true); // first picture before the reveal
     setState({ ready: true });
     options.onReady();
+    const timer = setTimeout(() => {
+      if (!waiting) return;
+      waiting = false;
+      if (intro) {
+        played();
+        cam.intro();
+      }
+      invalidate();
+    }, 350);
+    cleanups.push(() => clearTimeout(timer));
     invalidate();
   }
 
-  start().catch((error: unknown) => {
-    if (dead) return;
-    console.error(error);
-    fail(error instanceof Error ? error.message : "load-failed");
-  });
+  loadRoom(renderer, signal)
+    .then(async (room) => {
+      if (dead) return room.dispose();
+      cleanups.push(room.dispose);
+      scene.add(room.scene);
+      await renderer.compileAsync(scene, camera);
+      if (!dead) run(room);
+    })
+    .catch((error: unknown) => {
+      if (dead) return;
+      console.error(error);
+      fail(error instanceof Error ? error.message : "load-failed");
+    });
 
   return dispose;
 }

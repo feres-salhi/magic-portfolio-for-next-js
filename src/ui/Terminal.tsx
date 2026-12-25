@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CV } from "@/content/profile";
-import { SCENES, type SceneId, setState, useWorkspace } from "@/state/store";
-import { go, openProject, reducedMotion, setView } from "./nav";
+import { setState, useWorkspace } from "@/state/store";
+import { enter, openProject, reducedMotion, SECTIONS, setView } from "./nav";
 import { complete, type Line, run, type TermData } from "./shell";
 
 const prompt = (cwd: string) => `fares@workspace:~${cwd ? `/${cwd}` : ""}$`;
@@ -15,7 +15,7 @@ type Entry = Line & { cmd?: string };
 const Prompt = ({ cwd }: { cwd: string }) => <span className="ps1">{prompt(cwd)}</span>;
 
 export function Terminal({ data: content }: { data: Omit<TermData, "sections"> }) {
-  const data: TermData = { ...content, sections: SCENES };
+  const data: TermData = { ...content, sections: SECTIONS };
   const intro = INTRO.map((cmd) => ({ cmd, out: run(cmd, "", data).lines }));
   const finished = (): Entry[] => intro.flatMap((s) => [{ text: s.cmd, cmd: "" }, ...s.out]);
 
@@ -30,19 +30,16 @@ export function Terminal({ data: content }: { data: Omit<TermData, "sections"> }
   const input = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const waiting = useRef(false);
-  const scene = useWorkspace((s) => s.scene);
+  const mode = useWorkspace((s) => s.mode);
 
   const toEnd = () => requestAnimationFrame(() => scroller.current?.scrollTo(0, scroller.current.scrollHeight));
 
+  // In the room the two commands are typed when the laptop screen docks; the text view shows the result.
   useEffect(() => {
-    if (reducedMotion()) return;
+    if (mode !== "3d" || reducedMotion()) return;
     waiting.current = true;
     setTyping(true);
     setLog([]);
-  }, []);
-
-  useEffect(() => {
-    if (scene !== "skills" || !waiting.current) return;
     const timers: number[] = [];
     const at = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms));
     const finish = () => {
@@ -70,21 +67,20 @@ export function Terminal({ data: content }: { data: Omit<TermData, "sections"> }
       }
       at(t, finish);
     };
-    // Wait until the laptop screen is where it will be read, or give up and type in the panel.
     const el = root.current!;
     const dock = new MutationObserver(() => el.hasAttribute("data-docked") && start());
     dock.observe(el, { attributes: true, attributeFilter: ["data-docked"] });
-    if (el.hasAttribute("data-docked") || document.documentElement.dataset.view !== "3d" || innerWidth < 1024) start();
-    else at(2500, start);
-    addEventListener("keydown", finish, true);
-    addEventListener("pointerdown", finish, true);
+    if (el.hasAttribute("data-docked")) start();
+    // only input inside the terminal skips the typing: a drag in the room must not
+    el.addEventListener("keydown", finish, true);
+    el.addEventListener("pointerdown", finish, true);
     return () => {
       dock.disconnect();
-      for (const t of timers) clearTimeout(t);
-      removeEventListener("keydown", finish, true);
-      removeEventListener("pointerdown", finish, true);
+      el.removeEventListener("keydown", finish, true);
+      el.removeEventListener("pointerdown", finish, true);
+      finish();
     };
-  }, [scene]);
+  }, [mode]);
 
   const submit = (command: string) => {
     const r = run(command, cwd, data);
@@ -98,7 +94,7 @@ export function Terminal({ data: content }: { data: Omit<TermData, "sections"> }
     if (!e) return;
     if (e.type === "clear") setLog([]);
     else if (e.type === "open") openProject(e.slug, input.current ?? undefined);
-    else if (e.type === "go") go(e.section as SceneId);
+    else if (e.type === "go") enter(e.section);
     else if (e.type === "lamp") setState({ lampOn: e.on });
     else if (e.type === "view") setView(e.view);
     else {

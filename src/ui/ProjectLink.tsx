@@ -5,7 +5,7 @@ import { isModified, openProject } from "./nav";
 
 /** A real link to the long read; a plain click opens the project window instead. */
 export function ProjectLink({ slug, className, children }: { slug: string; className?: string; children: React.ReactNode }) {
-  const hover = (on: boolean) => () => setState({ hovered: on ? `book_${slug}` : null });
+  const hover = (on: boolean) => () => setState({ hovered: on ? `book-${slug}` : null });
   return (
     <a
       className={className}

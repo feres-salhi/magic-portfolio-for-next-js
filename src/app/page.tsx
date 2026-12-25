@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { achievements, CV, education, person, profileText, skills } from "@/content/profile";
 import { projects } from "@/content/projects";
-import type { SceneId } from "@/state/store";
+import { diagrams } from "@/content/diagrams";
 import { Achievements, contacts, Education, Experience, Shelf } from "@/ui/blocks";
 import { CopyEmail } from "@/ui/CopyEmail";
+import { Diagram } from "@/ui/Diagram";
 import { Desktop } from "@/ui/Desktop";
 import { Header } from "@/ui/Header";
 import { JsonLd, profilePage } from "@/ui/jsonld";
+import { News } from "@/ui/News";
+import { Notebook } from "@/ui/Notebook";
 import { Phone } from "@/ui/Phone";
 import { ProjectLink } from "@/ui/ProjectLink";
 import { Stage } from "@/ui/Stage";
@@ -38,10 +41,10 @@ const terminalData: Omit<TermData, "sections"> = {
   verify: { label: google.href, href: google.href },
 };
 
-function Section({ id, title, wide, children }: { id: SceneId; title: string; wide?: boolean; children: React.ReactNode }) {
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} data-scene={id} aria-labelledby={`${id}-title`}>
-      <div className={wide ? "panel wide" : "panel"} data-panel>
+    <section id={id} aria-labelledby={`${id}-title`}>
+      <div className="panel">
         <h2 id={`${id}-title`} tabIndex={-1}>
           {title}
         </h2>
@@ -56,21 +59,19 @@ export default function Home() {
   return (
     <>
       <JsonLd data={profilePage} />
-      <a className="skip" href="#main">
-        Skip to content
-      </a>
       <Header />
+      <div className="poster" aria-hidden="true" />
       <Stage />
       <main id="main" tabIndex={-1} className="tour">
-        <section id="arrival" data-scene="arrival" aria-labelledby="arrival-title">
-          <div className="panel" data-panel>
+        <section id="arrival" aria-labelledby="arrival-title">
+          <div className="panel">
             <h1 id="arrival-title" tabIndex={-1}>
               {person.name}
             </h1>
             <p className="role">
               {person.role} at {person.employer}. Computer science at TU Darmstadt.
             </p>
-            <p>{person.line}</p>
+            <p className="profile">{person.line}</p>
             <ul className="proof">
               <li>
                 <ProjectLink slug="agentwarden">Contained an AI agent, broke my own policy, fixed it</ProjectLink>
@@ -148,6 +149,19 @@ export default function Home() {
           <Achievements />
         </Section>
 
+        {/* the list brings its own heading */}
+        <section id="news" aria-label="News">
+          <News />
+        </section>
+
+        <Section id="board" title="AgentWarden architecture">
+          <Diagram diagram={diagrams.agentwarden} label="How AgentWarden works" />
+          <p className="actions">
+            <a href="/work/agentwarden">Read the write-up</a>
+            <ProjectLink slug="agentwarden">Open project</ProjectLink>
+          </p>
+        </Section>
+
         <Section id="contact" title="Contact">
           <p>
             Email is the fastest way to reach me: <a href={`mailto:${person.email}`}>{person.email}</a>
@@ -160,13 +174,7 @@ export default function Home() {
 
         <Section id="about" title="About me">
           <img className="portrait" src="/images/avatar.jpg" width={480} height={600} loading="lazy" alt="Portrait of Fares Salhi" />
-          {profileText.map((p) => (
-            <p key={p}>{p}</p>
-          ))}
-          <p>Languages: {person.languages.join(", ")}.</p>
-          <p>
-            I also explain AI security from the basics as <a href={person.instagram}>@faresaisec</a> on Instagram.
-          </p>
+          <Notebook />
           <p className="actions">
             <a href="/about">Full profile on one page</a>
             <a href="/work">All projects</a>

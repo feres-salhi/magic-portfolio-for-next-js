@@ -1,70 +1,254 @@
-import { type Object3D, Quaternion, Vector3 } from "three";
-import { SCENES, type WorkspaceState } from "../state/store";
+// Everything in the room that moves or glows.
+import {
+  AdditiveBlending,
+  Color,
+  Mesh,
+  MeshBasicMaterial,
+  type PerspectiveCamera,
+  PlaneGeometry,
+  ShaderMaterial,
+  type Object3D,
+  Vector2,
+  Vector3,
+} from "three";
+import { ITEMS, LAMP } from "../state/items";
+import type { WorkspaceState } from "../state/store";
+import type { Face } from "./camera";
 import type { Room } from "./load";
-import { damp } from "./math";
+import { damp, smootherstep } from "./math";
+import { boxPoints, facePoints } from "./screens";
 
-const X = new Vector3(1, 0, 0);
+export interface Thing {
+  id: string;
+  node: Object3D;
+  hit: Object3D | null;
+  face: Face;
+  /** corners of the click area */
+  box: Vector3[];
+  /** corners of the face at rest */
+  quad: Vector3[];
+}
 
-/** Everything in the room that moves. `update` returns true while something is still moving. */
-export function createInteractions(room: Room) {
-  const tweens: { value: number; goal(s: WorkspaceState, scene: number): number; apply(v: number): void }[] = [];
-  const add = (start: number, goal: (s: WorkspaceState, scene: number) => number, apply: (v: number) => void) =>
-    tweens.push({ value: start, goal, apply });
+const MOVABLE = /^(monitor|news|phone|notebook)$|^(book|award)_/;
+const PULSE = new Set(["projects", "news", "skills", "contact", "about"]);
+const PAD = 0.05;
 
-  const lid = room.nodes.get("laptop_lid");
-  if (lid) {
-    const closed = lid.quaternion.clone();
-    const turn = new Quaternion();
-    add(
-      0,
-      (_, scene) => (scene >= SCENES.indexOf("skills") ? 1 : 0),
-      (v) => lid.quaternion.copy(closed).multiply(turn.setFromAxisAngle(X, v * room.anchors.lidOpen)),
-    );
+export function findThings(room: Room): Map<string, Thing> {
+  const things = new Map<string, Thing>();
+  room.scene.updateMatrixWorld(true);
+  for (const item of [...ITEMS, LAMP]) {
+    const node = room.nodes.get(item.node);
+    const { w, h } = node?.userData ?? {};
+    if (!node || !(w > 0) || !(h > 0)) {
+      console.warn(`room: no node with a size for "${item.id}"`);
+      continue;
+    }
+    const face: Face = {
+      p: node.getWorldPosition(new Vector3()),
+      q: node.getWorldQuaternion(node.quaternion.clone()),
+      w,
+      h,
+      slide: item.node.startsWith("book_") ? 0.15 : 0,
+    };
+    const hit = room.nodes.get(`hit_${item.node}`) ?? null;
+    const quad = facePoints(face);
+    things.set(item.id, { id: item.id, node, hit, face, quad, box: hit ? boxPoints(hit) : quad });
   }
+  return things;
+}
 
-  /** slide along local +Z while hovered */
-  const slide = (name: string, o: Object3D, by: number) => {
-    const rest = o.position.clone();
-    const out = new Vector3(0, 0, 1).applyQuaternion(o.quaternion);
-    add(
-      0,
-      (s) => (s.hovered === name ? by : 0),
-      (v) => o.position.copy(rest).addScaledVector(out, v),
-    );
+/** A soft rounded-rectangle outline, a little larger than the face. */
+function glowPlane(face: Face) {
+  const material = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: {
+      uHalf: { value: new Vector2(face.w / 2, face.h / 2) },
+      uColor: { value: new Color(0x6fd6ff) },
+      uStrength: { value: 0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vPos;
+      void main() {
+        vPos = position.xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec2 uHalf;
+      uniform vec3 uColor;
+      uniform float uStrength;
+      varying vec2 vPos;
+      void main() {
+        float r = min(0.015, min(uHalf.x, uHalf.y));
+        vec2 q = abs(vPos) - uHalf + r;
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        float a = exp(-abs(d) / (d > 0.0 ? 0.014 : 0.004));
+        gl_FragColor = vec4(uColor, a * uStrength);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new Mesh(new PlaneGeometry(face.w + 2 * PAD, face.h + 2 * PAD), material);
+  mesh.visible = false;
+  mesh.renderOrder = 3;
+  return mesh;
+}
+
+export function createProps(room: Room, things: Map<string, Thing>) {
+  const disposables: { dispose(): void }[] = [];
+
+  const parts = [...things.values()].map((thing) => {
+    const normal = new Vector3(0, 0, 1).applyQuaternion(thing.face.q);
+    const glow = glowPlane(thing.face);
+    // placed in world space just in front of the face; it follows the lift by hand
+    const glowRest = thing.face.p.clone().addScaledVector(normal, 0.006);
+    glow.position.copy(glowRest);
+    glow.quaternion.copy(thing.face.q);
+    room.scene.add(glow);
+    disposables.push(glow.geometry, glow.material);
+
+    // screens ride on their movable group
+    const body = [thing.node, thing.node.parent].find((o) => o && MOVABLE.test(o.userData.name ?? "")) ?? null;
+    // the item's normal and up in the space the body moves in
+    const toLocal = body?.parent?.getWorldQuaternion(body.quaternion.clone()).invert();
+    return {
+      thing,
+      glow,
+      glowRest,
+      normal,
+      body: toLocal ? body : null,
+      rest: body?.position.clone(),
+      up: toLocal && new Vector3(0, 1, 0).applyQuaternion(toLocal),
+      out: toLocal && normal.clone().applyQuaternion(toLocal),
+      hover: 0,
+      slide: 0,
+    };
+  });
+
+  const cover = room.nodes.get("notebook_cover");
+  const coverRest = cover?.quaternion.clone();
+  const coverTurn = cover?.quaternion.clone();
+  const coverAxis = new Vector3();
+  if (cover) coverAxis[(cover.userData.axis as "x" | "y" | "z") ?? "x"] = 1;
+  let opened = 0;
+
+  const leds = [2.3, 3.7, 1.7, 4.9].flatMap((period, i) => {
+    const node = room.nodes.get(`blink_${i}`);
+    if (!node) return [];
+    const materials: { material: MeshBasicMaterial; colour: Color }[] = [];
+    node.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const material = o.material as MeshBasicMaterial;
+      materials.push({ material, colour: material.color.clone() });
+    });
+    return [{ at: node.getWorldPosition(new Vector3()), materials, period, on: true }];
+  });
+
+  // headlights and windows drifting by, outside the window in the left wall
+  const lightGeometry = new PlaneGeometry(0.22, 0.05);
+  lightGeometry.rotateY(Math.PI / 2);
+  disposables.push(lightGeometry);
+  const lights = [0xffd9a0, 0x9fd0ff, 0xffb070].map((color, i) => {
+    const material = new MeshBasicMaterial({ color, transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false });
+    disposables.push(material);
+    const mesh = new Mesh(lightGeometry, material);
+    mesh.position.set(-5.2 - i * 0.25, 1.12 + i * 0.1, i * 1.7 - 2.6);
+    room.scene.add(mesh);
+    return { mesh, speed: [0.22, -0.15, 0.1][i] };
+  });
+  const windowAt = new Vector3(-2.6, 1.6, -0.4);
+
+  let lamp = 0;
+  let clock = 0;
+  const probe = new Vector3();
+  const inView = (p: Vector3, camera: PerspectiveCamera) => {
+    probe.copy(p).applyMatrix4(camera.matrixWorldInverse);
+    if (probe.z > -camera.near) return false;
+    probe.applyMatrix4(camera.projectionMatrix);
+    return Math.abs(probe.x) < 1.4 && Math.abs(probe.y) < 1.4;
   };
 
-  for (const [name, o] of room.nodes) {
-    if (name.startsWith("book_")) slide(name, o, 0.06);
-    else if (name.startsWith("award_")) slide(name, o, 0.02);
-    else if (name.startsWith("marker_")) {
-      const scale = o.scale.clone();
-      const id = name.slice(7);
-      add(
-        1,
-        (s, scene) => (SCENES[scene] === id ? 1.3 : 1) + (s.hovered === name ? 0.15 : 0),
-        (v) => o.scale.copy(scale).multiplyScalar(v),
-      );
-    }
-  }
-  add(
-    0,
-    (s) => (s.lampOn ? 1 : 0),
-    (v) => {
-      room.uLamp.value = v;
-    },
-  );
-
   return {
-    update(state: WorkspaceState, scene: number, dt: number, snap: boolean): boolean {
+    /** `moving`: a tween is running. `ambient`: idle life worth 30 fps. `changed`: the picture differs. */
+    update(state: WorkspaceState, dt: number, camera: PerspectiveCamera, reduced: boolean, pulse: boolean) {
       let moving = false;
-      for (const t of tweens) {
-        const goal = t.goal(state, scene);
-        if (t.value === goal) continue;
-        t.value = snap ? goal : damp(t.value, goal, dt, 7);
-        t.apply(t.value);
-        moving ||= t.value !== goal;
+      let ambient = false;
+      let changed = false;
+      clock += dt;
+
+      for (const p of parts) {
+        const { id, face } = p.thing;
+        const focused = state.focus === id;
+        const hover = state.hovered === id && !focused ? 1 : 0;
+        const slide = focused ? face.slide : 0;
+        const pulsing = pulse && PULSE.has(id) && !state.focus;
+        const strengthNow = p.glow.material.uniforms.uStrength;
+        if (p.hover !== hover) {
+          p.hover = reduced ? hover : damp(p.hover, hover, dt, 10);
+          moving ||= p.hover !== hover;
+          changed = true;
+        }
+        if (p.slide !== slide) {
+          p.slide = reduced ? slide : damp(p.slide, slide, dt, 4);
+          moving ||= p.slide !== slide;
+          changed = true;
+        }
+        const strength = Math.max(p.hover * 0.9, pulsing ? 0.2 + 0.2 * Math.sin(clock * 2.6) : 0);
+        if (pulsing) ambient ||= inView(face.p, camera);
+        if (strength !== strengthNow.value) {
+          strengthNow.value = strength;
+          p.glow.visible = strength > 0;
+          changed = true;
+        }
+        const lift = p.hover * 0.012;
+        p.glow.position.copy(p.glowRest).addScaledVector(p.normal, p.slide);
+        if (p.body) {
+          p.body.position.copy(p.rest!).addScaledVector(p.up!, lift).addScaledVector(p.out!, p.slide);
+          p.glow.position.y += lift;
+        }
       }
-      return moving;
+
+      const open = state.focus === "about" ? 1 : 0;
+      if (cover && opened !== open) {
+        // as long as the flight that goes with it
+        const step = reduced ? 1 : dt / (open ? 1.4 : 1.1);
+        opened = open ? Math.min(1, opened + step) : Math.max(0, opened - step);
+        const angle = smootherstep(opened) * Number(cover.userData.open ?? 0);
+        cover.quaternion.copy(coverRest!).multiply(coverTurn!.setFromAxisAngle(coverAxis, angle));
+        moving ||= opened !== open;
+        changed = true;
+      }
+
+      const lit = state.lampOn ? 1 : 0;
+      if (lamp !== lit) {
+        lamp = reduced ? lit : damp(lamp, lit, dt, 7);
+        room.uLamp.value = lamp;
+        moving ||= lamp !== lit;
+        changed = true;
+      }
+
+      if (!reduced) {
+        for (const led of leds) {
+          const seen = inView(led.at, camera);
+          ambient ||= seen;
+          const on = (clock / led.period) % 1 < 0.6;
+          if (on === led.on) continue;
+          led.on = on;
+          for (const m of led.materials) m.material.color.copy(m.colour).multiplyScalar(on ? 1 : 0.15);
+          changed ||= seen;
+        }
+        if (inView(windowAt, camera)) {
+          ambient = changed = true;
+          for (const { mesh, speed } of lights) {
+            const z = mesh.position.z + speed * dt;
+            mesh.position.z = z > 2 ? -3 : z < -3 ? 2 : z;
+          }
+        }
+      }
+      return { moving, ambient, changed: changed || moving };
+    },
+    dispose() {
+      for (const d of disposables) d.dispose();
     },
   };
 }

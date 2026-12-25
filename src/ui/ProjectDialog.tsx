@@ -6,7 +6,7 @@ import { CV } from "@/content/profile";
 import { bySlug, type Project } from "@/content/projects";
 import { getState, useWorkspace } from "@/state/store";
 import { Diagram } from "./Diagram";
-import { closeProject, dialogOrigin, reducedMotion, refocus, syncProject } from "./nav";
+import { closeProject, dialogOrigin, reducedMotion, refocus } from "./nav";
 
 /** The keyframe that puts the window over the rectangle it grew out of. */
 function collapsed(d: HTMLElement, from: DOMRect | null): Keyframe {
@@ -27,12 +27,6 @@ export function ProjectDialog() {
   const last = useRef<Project | undefined>(undefined);
   if (slug) last.current = bySlug(slug);
   const project = last.current;
-
-  useEffect(() => {
-    syncProject();
-    addEventListener("popstate", syncProject);
-    return () => removeEventListener("popstate", syncProject);
-  }, []);
 
   useEffect(() => {
     const d = ref.current;

@@ -2,32 +2,65 @@
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/**
- * Scroll position to camera progress. `tops[i]` is the document offset of section i, `h` the canvas
- * height. A section dwells at i, then travel to i+1 takes the last 0.5 h before the next one starts.
- */
-export function progressAt(y: number, tops: readonly number[], h: number): number {
-  let i = 0;
-  while (i < tops.length - 1 && y >= tops[i + 1]) i++;
-  if (i >= tops.length - 1) return i;
-  const travel = Math.min(0.5 * h, tops[i + 1] - tops[i]);
-  if (travel <= 0) return i;
-  const u = clamp((y - (tops[i + 1] - travel)) / travel, 0, 1);
-  return i + u * u * (3 - 2 * u);
-}
-
 /** Exponential approach. dt is clamped so a frame after a long idle cannot teleport. */
 export function damp(current: number, target: number, dt: number, lambda = 4): number {
   const next = target + (current - target) * Math.exp(-lambda * Math.min(dt, 1 / 30));
   return Math.abs(next - target) < 0.001 ? target : next;
 }
 
-/** Vertical fov in degrees, widened so that nothing composed at `ref` aspect is cut off sideways. */
-export function fitFov(fov: number, aspect: number, ref: number): number {
-  if (aspect >= ref) return fov;
-  const half = Math.tan((fov * Math.PI) / 360);
-  return (Math.atan((half * ref) / aspect) * 360) / Math.PI;
+export const smootherstep = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+
+/** Carries an old speed into a new flight: g(0)=0, g'(0)=1, g(1)=g'(1)=0. */
+export const carry = (t: number) => t * (1 - t) * (1 - t);
+
+const DEG = Math.PI / 180;
+
+/** Vertical fov in degrees of an anchor pose: widened until `width` metres fit sideways. */
+export function poseFov(fov: number, width: number, distance: number, aspect: number): number {
+  return Math.min(80, Math.max(fov, (2 * Math.atan(width / (2 * distance * aspect))) / DEG));
 }
 
+export const HEADER = 64;
+/** "Back to room" sits under the header; low screens have room for it beside the item */
+const BACK = 52;
+export const CAPTION = 72;
+
+/**
+ * Camera distance and fov so that a w x h face fits between header and caption of a vw x vh viewport.
+ * `drop` is how far the camera sits below the face centre, so the face is centred in the free area.
+ */
+export function fitFace(w: number, h: number, vw: number, vh: number, maxDistance: number, fov = 35) {
+  const margin = vw < 600 ? 8 : 24;
+  const availW = Math.max(1, vw - 2 * margin);
+  const top = HEADER + (vh < 500 ? 0 : BACK);
+  const availH = Math.max(1, vh - top - CAPTION - 2 * margin);
+  // metres per pixel the view needs, times the viewport height
+  const span = Math.max(w / availW, h / availH) * vh;
+  let distance = span / (2 * Math.tan((fov * DEG) / 2));
+  if (distance > maxDistance) {
+    distance = maxDistance;
+    fov = Math.min(80, (2 * Math.atan(span / (2 * distance))) / DEG);
+  }
+  const perPixel = (2 * distance * Math.tan((fov * DEG) / 2)) / vh;
+  return { distance, fov, drop: ((CAPTION - top) / 2) * perPixel };
+}
+
+export const ROOM = { min: [-2.55, 0.05, -1.55], max: [2.55, 2.75, 2.55] } as const;
+
+/** How far one can go from `p` along the unit vector `n` before leaving the room. */
+export function roomDistance(p: readonly number[], n: readonly number[]): number {
+  let best = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(n[i]) < 1e-6) continue;
+    best = Math.min(best, ((n[i] > 0 ? ROOM.max[i] : ROOM.min[i]) - p[i]) / n[i]);
+  }
+  return Math.max(0.1, best);
+}
+
+/** A press that moves further than this is a drag, never a click. */
+export const isDrag = (dx: number, dy: number, touch: boolean) => Math.hypot(dx, dy) > (touch ? 10 : 6);
+
+const DOCK_WIDTH: Record<string, number> = { monitor: 560, laptop: 560, news: 480, notebook: 480, phone: 220 };
+
 /** A screen is only worth docking when the DOM on it would be usable. */
-export const dockable = (screen: string, width: number) => width >= (screen === "phone" ? 220 : 560);
+export const dockable = (screen: string, width: number) => width >= (DOCK_WIDTH[screen] ?? 560);
