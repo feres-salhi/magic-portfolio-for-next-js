@@ -1,197 +1,178 @@
-import {
-  Heading,
-  Text,
-  Button,
-  Avatar,
-  RevealFx,
-  Column,
-  Badge,
-  Row,
-  Schema,
-  Meta,
-  Line,
-  Tag,
-  SmartLink,
-} from "@once-ui-system/core";
-import { home, about, person, baseURL, routes } from "@/resources";
-import { Mailchimp } from "@/components";
-import { Projects } from "@/components/work/Projects";
-import { Posts } from "@/components/blog/Posts";
+import type { Metadata } from "next";
+import { achievements, CV, education, person, profileText, skills } from "@/content/profile";
+import { projects } from "@/content/projects";
+import type { SceneId } from "@/state/store";
+import { Achievements, contacts, Education, Experience, Shelf } from "@/ui/blocks";
+import { CopyEmail } from "@/ui/CopyEmail";
+import { Desktop } from "@/ui/Desktop";
+import { Header } from "@/ui/Header";
+import { JsonLd, profilePage } from "@/ui/jsonld";
+import { Phone } from "@/ui/Phone";
+import { ProjectLink } from "@/ui/ProjectLink";
+import { Stage } from "@/ui/Stage";
+import { Terminal } from "@/ui/Terminal";
+import type { TermData } from "@/ui/shell";
 
-export async function generateMetadata() {
-  return Meta.generate({
-    title: home.title,
-    description: home.description,
-    baseURL: baseURL,
-    path: home.path,
-    image: home.image,
-  });
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+const google = achievements.find((a) => a.id === "google-cyber")!.link!;
+
+const terminalData: Omit<TermData, "sections"> = {
+  name: person.name,
+  role: `${person.role}, ${person.employer}`,
+  city: person.city,
+  projects: projects.map(({ slug, title, summary, skills, repo }) => ({ slug, title, summary, skills, repo })),
+  skills,
+  files: {
+    // key order is the order `ls` prints
+    "about/about.txt": [person.line, ...profileText].join("\n"),
+    ...Object.fromEntries(
+      projects.map((p) => [`projects/${p.slug}.txt`, [p.title, p.summary, ...p.evidence, `Limits: ${p.limits}`, p.repo].join("\n")]),
+    ),
+    ...Object.fromEntries(Object.entries(skills).map(([area, list]) => [`skills/${area}/list.txt`, list.join("\n")])),
+    "education/education.txt": education.map((e) => `${e.name}: ${e.detail}`).join("\n"),
+    "education/certificates.txt": achievements.map((a) => `${a.title} (${a.when})`).join("\n"),
+    "contact/contact.txt": contacts.map((c) => `${c.name}: ${c.label}`).join("\n"),
+  },
+  contacts: [...contacts.map((c) => ({ label: c.label, href: c.href })), { label: "CV (PDF)", href: CV }],
+  verify: { label: google.href, href: google.href },
+};
+
+function Section({ id, title, wide, children }: { id: SceneId; title: string; wide?: boolean; children: React.ReactNode }) {
+  return (
+    <section id={id} data-scene={id} aria-labelledby={`${id}-title`}>
+      <div className={wide ? "panel wide" : "panel"} data-panel>
+        <h2 id={`${id}-title`} tabIndex={-1}>
+          {title}
+        </h2>
+        <div className="content">{children}</div>
+      </div>
+    </section>
+  );
 }
 
 export default function Home() {
+  const adsb = projects.find((p) => p.slug === "adsb-spoofing-detector")!;
   return (
-    <Column maxWidth="m" gap="xl" paddingY="12" horizontal="center">
-      <Schema
-        as="webPage"
-        baseURL={baseURL}
-        path={home.path}
-        title={home.title}
-        description={home.description}
-        image={`/api/og/generate?title=${encodeURIComponent(home.title)}`}
-        author={{
-          name: person.name,
-          url: `${baseURL}${about.path}`,
-          image: `${baseURL}${person.avatar}`,
-        }}
-      />
-      <Column fillWidth horizontal="center" gap="m">
-        <Column maxWidth="s" horizontal="center" align="center">
-          {home.featured.display && (
-            <RevealFx
-              fillWidth
-              horizontal="center"
-              paddingTop="16"
-              paddingBottom="32"
-              paddingLeft="12"
-            >
-              <Badge
-                background="brand-alpha-weak"
-                paddingX="12"
-                paddingY="4"
-                onBackground="neutral-strong"
-                textVariant="label-default-s"
-                arrow={false}
-                href={home.featured.href}
-              >
-                <Row paddingY="2">{home.featured.title}</Row>
-              </Badge>
-            </RevealFx>
-          )}
-          <RevealFx translateY="4" fillWidth horizontal="center" paddingBottom="16">
-            <Heading wrap="balance" variant="display-strong-l">
-              {home.headline}
-            </Heading>
-          </RevealFx>
-          <RevealFx translateY="8" delay={0.2} fillWidth horizontal="center" paddingBottom="32">
-            <Text wrap="balance" onBackground="neutral-weak" variant="heading-default-xl">
-              {home.subline}
-            </Text>
-          </RevealFx>
-          <RevealFx paddingTop="12" delay={0.4} horizontal="center" paddingLeft="12">
-            <Row gap="12" wrap horizontal="center">
-            <Button
-              id="about"
-              data-border="rounded"
-              href={about.path}
-              variant="secondary"
-              size="m"
-              weight="default"
-              arrowIcon
-            >
-              <Row gap="8" vertical="center" paddingRight="4">
-                {about.avatar.display && (
-                  <Avatar
-                    marginRight="8"
-                    style={{ marginLeft: "-0.75rem" }}
-                    src={person.avatar}
-                    size="m"
-                  />
-                )}
-                {about.title}
-              </Row>
-            </Button>
-            {about.cv?.display && (
-              <Button
-                data-border="rounded"
-                href={about.cv.href}
-                variant="primary"
-                size="m"
-                weight="default"
-                prefixIcon="document"
-                label={about.cv.label}
-              />
-            )}
-            </Row>
-          </RevealFx>
-        </Column>
-      </Column>
-      {about.highlights?.display && (
-        <RevealFx translateY="12" delay={0.5} fillWidth>
-          <Row fillWidth gap="12" wrap paddingX="l" s={{ horizontal: "center" }}>
-            {about.highlights.items.map((item) => (
-              <Column
-                key={item.label}
-                flex={1}
-                minWidth={9}
-                padding="16"
-                radius="l"
-                border="neutral-alpha-medium"
-                background="neutral-alpha-weak"
-                gap="4"
-              >
-                <Text variant="heading-strong-l" onBackground="neutral-strong">
-                  {item.value}
-                </Text>
-                <Text variant="body-default-s" onBackground="neutral-weak">
-                  {item.label}
-                </Text>
-              </Column>
+    <>
+      <JsonLd data={profilePage} />
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
+      <Header />
+      <Stage />
+      <main id="main" tabIndex={-1} className="tour">
+        <section id="arrival" data-scene="arrival" aria-labelledby="arrival-title">
+          <div className="panel" data-panel>
+            <h1 id="arrival-title" tabIndex={-1}>
+              {person.name}
+            </h1>
+            <p className="role">
+              {person.role} at {person.employer}. Computer science at TU Darmstadt.
+            </p>
+            <p>{person.line}</p>
+            <ul className="proof">
+              <li>
+                <ProjectLink slug="agentwarden">Contained an AI agent, broke my own policy, fixed it</ProjectLink>
+              </li>
+              <li>
+                <ProjectLink slug="cra-copilot">Built EU Cyber Resilience Act reporting with 1,450 tests</ProjectLink>
+              </li>
+              <li>
+                <a href={google.href}>Google Cybersecurity Professional Certificate</a>
+              </li>
+            </ul>
+            <p className="actions">
+              <a className="primary" href={CV} download>
+                Download CV
+              </a>
+              <a href={person.github}>GitHub</a>
+              <a href="/about">Read as one page</a>
+            </p>
+          </div>
+        </section>
+
+        <Section id="intro" title="Where I work and study">
+          <Experience />
+          <h3>Education</h3>
+          <Education />
+        </Section>
+
+        <Section id="projects" title="Projects">
+          <p>Each one has its code, what was measured and where it falls short.</p>
+          <Desktop />
+        </Section>
+
+        <Section id="skills" title="Skills">
+          <p className="howto">
+            This terminal works. Try <code>ls</code>, <code>cd projects</code>, <code>cat agentwarden.txt</code> or{" "}
+            <code>help</code>. Tab completes a half typed word.
+          </p>
+          <Terminal data={terminalData} />
+          <dl className="skills">
+            {Object.entries(skills).map(([area, list]) => (
+              <div key={area}>
+                <dt>{area.replace("-", " ")}</dt>
+                <dd>{list.join(", ")}</dd>
+              </div>
             ))}
-          </Row>
-        </RevealFx>
-      )}
-      <Row fillWidth wrap gap="8" horizontal="center" paddingX="l">
-        <Text variant="label-default-s" onBackground="neutral-weak" paddingRight="4">
-          Jump to:
-        </Text>
-        {[
-          ["Profile", "profile"],
-          ["Experience", "experience"],
-          ["Projects", "projects"],
-          ["Education", "education"],
-          ["Skills", "skills"],
-          ["Certificates", "certificates"],
-        ].map(([label, id]) => (
-          <SmartLink key={id} href={`${about.path}#${id}`}>
-            <Tag size="m">{label}</Tag>
-          </SmartLink>
-        ))}
-      </Row>
-      <Column fillWidth gap="m">
-        <Heading as="h2" variant="display-strong-xs" paddingX="l">
-          Selected project
-        </Heading>
-        <RevealFx translateY="16" delay={0.6}>
-          <Projects range={[1, 1]} />
-        </RevealFx>
-      </Column>
-      {routes["/blog"] && (
-        <Column fillWidth gap="24" marginBottom="l">
-          <Row fillWidth paddingRight="64">
-            <Line maxWidth={48} />
-          </Row>
-          <Row fillWidth gap="24" marginTop="40" s={{ direction: "column" }}>
-            <Row flex={1} paddingLeft="l" paddingTop="24">
-              <Heading as="h2" variant="display-strong-xs" wrap="balance">
-                Latest from the blog
-              </Heading>
-            </Row>
-            <Row flex={3} paddingX="20">
-              <Posts range={[1, 2]} columns="2" />
-            </Row>
-          </Row>
-          <Row fillWidth paddingLeft="64" horizontal="end">
-            <Line maxWidth={48} />
-          </Row>
-        </Column>
-      )}
-      <Column fillWidth gap="m">
-        <Heading as="h2" variant="display-strong-xs" paddingX="l">
-          More projects
-        </Heading>
-        <Projects range={[2]} />
-      </Column>
-      <Mailchimp />
-    </Column>
+          </dl>
+          <p>Java and C come from university, Python from my projects.</p>
+        </Section>
+
+        <Section id="hardware" title="Hardware">
+          <p className="note">Hardware projects are still underway.</p>
+          <h3>
+            <ProjectLink slug={adsb.slug}>{adsb.title}</ProjectLink>
+          </h3>
+          <p>
+            The one project with a radio on the bench: an RTL-SDR receiver on 1090 MHz. It only receives. Nothing is ever
+            transmitted.
+          </p>
+          <ul>
+            {adsb.evidence.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section id="library" title="Library">
+          <p>One book per project. Each opens the full write-up.</p>
+          <Shelf />
+          <p>
+            <a href="/work">All write-ups as a list</a>
+          </p>
+        </Section>
+
+        <Section id="achievements" title="Achievements">
+          <Achievements />
+        </Section>
+
+        <Section id="contact" title="Contact">
+          <p>
+            Email is the fastest way to reach me: <a href={`mailto:${person.email}`}>{person.email}</a>
+          </p>
+          <p>
+            <CopyEmail email={person.email} />
+          </p>
+          <Phone />
+        </Section>
+
+        <Section id="about" title="About me">
+          <img className="portrait" src="/images/avatar.jpg" width={480} height={600} loading="lazy" alt="Portrait of Fares Salhi" />
+          {profileText.map((p) => (
+            <p key={p}>{p}</p>
+          ))}
+          <p>Languages: {person.languages.join(", ")}.</p>
+          <p>
+            I also explain AI security from the basics as <a href={person.instagram}>@faresaisec</a> on Instagram.
+          </p>
+          <p className="actions">
+            <a href="/about">Full profile on one page</a>
+            <a href="/work">All projects</a>
+          </p>
+        </Section>
+      </main>
+    </>
   );
 }

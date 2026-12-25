@@ -1,37 +1,32 @@
-import { Column, Heading, Meta, Schema } from "@once-ui-system/core";
-import { baseURL, about, person, work } from "@/resources";
-import { Projects } from "@/components/work/Projects";
+import type { Metadata } from "next";
+import { projects, workHref } from "@/content/projects";
+import { SiteHeader } from "@/ui/SiteHeader";
 
-export async function generateMetadata() {
-  return Meta.generate({
-    title: work.title,
-    description: work.description,
-    baseURL: baseURL,
-    image: `/api/og/generate?title=${encodeURIComponent(work.title)}`,
-    path: work.path,
-  });
-}
+export const metadata: Metadata = {
+  title: "Projects",
+  description: "Security projects by Fares Salhi, with code, measured results and known limits.",
+  alternates: { canonical: "/work" },
+};
 
 export default function Work() {
   return (
-    <Column maxWidth="m" paddingTop="24">
-      <Schema
-        as="webPage"
-        baseURL={baseURL}
-        path={work.path}
-        title={work.title}
-        description={work.description}
-        image={`/api/og/generate?title=${encodeURIComponent(work.title)}`}
-        author={{
-          name: person.name,
-          url: `${baseURL}${about.path}`,
-          image: `${baseURL}${person.avatar}`,
-        }}
-      />
-      <Heading marginBottom="l" variant="heading-strong-xl" align="center">
-        {work.title}
-      </Heading>
-      <Projects />
-    </Column>
+    <>
+      <SiteHeader />
+      <main className="paper">
+        <h1>Projects</h1>
+        <p className="lead">Security projects with code, measured results and known limits.</p>
+        <ul className="rows index">
+          {projects.map((p) => (
+            <li key={p.slug}>
+              <h2>
+                <a href={workHref(p.slug)}>{p.title}</a>
+              </h2>
+              <span>{p.summary}</span>
+              <span className="meta">{p.role}</span>
+            </li>
+          ))}
+        </ul>
+      </main>
+    </>
   );
 }

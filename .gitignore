@@ -34,3 +34,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# working notes with unverified claims and personal details; this repository is public
+/docs/CONTENT_INVENTORY.md
+/docs/research.md
+/docs/reviews/
