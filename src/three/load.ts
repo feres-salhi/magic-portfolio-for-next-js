@@ -14,8 +14,12 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { Anchors } from "./camera";
 import { bakedMaterial, dimmable } from "./material";
+import type { Level } from "./quality";
+import files from "./scene.json";
 
 const ROOT = "/scene/";
+type Files = { s: string; m: string; l?: string; lamp?: string };
+const ATLASES = Object.entries(files.atlases as Record<string, { base: number; lamp: number; files: Files }>);
 
 export interface Room {
   scene: Object3D;
@@ -26,25 +30,43 @@ export interface Room {
   uLamp: IUniform<number>;
   /** 1 the room as baked, lower while a hologram is on */
   uDim: IUniform<number>;
-  /** Swaps the printed artwork for its 4096 px version; `still` resolves when an upload cannot be noticed. */
-  sharpen(still: () => Promise<void>): Promise<void>;
+  /** Swaps in the larger textures `level` may have; `still` resolves when an upload cannot be noticed. */
+  sharpen(level: () => Level, still: () => Promise<void>): Promise<void>;
   dispose(): void;
 }
 
-async function get(url: string, signal: AbortSignal) {
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return res;
+/** A phone's connection drops now and then: three tries before the room gives up. */
+async function get(url: string, signal: AbortSignal, tries = 3): Promise<Blob> {
+  try {
+    // started by the inline script in layout.tsx; each is used once
+    const early = (window as { __early?: Record<string, Promise<Blob | null>> }).__early;
+    const first = early?.[url];
+    if (first) {
+      delete early[url];
+      const blob = await first;
+      if (blob) return blob;
+    }
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return await res.blob();
+  } catch (error) {
+    if (tries < 2 || signal.aborted || !(error instanceof TypeError)) throw error;
+    await new Promise((next) => setTimeout(next, 400));
+    return get(url, signal, tries - 1);
+  }
 }
+/** Ends the current task, so that the page can answer in between. */
+export const breathe = () => new Promise<void>((next) => setTimeout(next));
 
-async function atlasTexture(url: string, renderer: WebGLRenderer, signal: AbortSignal): Promise<Texture> {
-  const blob = await (await get(url, signal)).blob();
+async function atlasTexture(file: string, renderer: WebGLRenderer, signal: AbortSignal, anisotropy: number): Promise<Texture> {
+  const url = ROOT + file;
+  const blob = await get(url, signal);
   // decoded off the main thread; an <img> would be decoded again, blocking, during the upload
   const bitmap = await createImageBitmap(blob, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
   const tex = new Texture(bitmap);
   tex.flipY = false; // glTF UV origin
   tex.colorSpace = SRGBColorSpace; // the bake is sRGB encoded, the GPU decodes it
-  tex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  tex.anisotropy = Math.min(anisotropy, renderer.capabilities.getMaxAnisotropy());
   tex.needsUpdate = true;
   return tex;
 }
@@ -57,12 +79,9 @@ function extra(o: Object3D, key: string): unknown {
   return undefined;
 }
 
-export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Promise<Room> {
+export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal, level: Level): Promise<Room> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [anchors, glb] = await Promise.all([
-    get(`${ROOT}anchors.json`, signal).then((r) => r.json() as Promise<Anchors>),
-    get(`${ROOT}room.glb`, signal).then((r) => r.arrayBuffer()),
-  ]);
+  const anchors = files as unknown as Anchors;
   const textures: Texture[] = [];
   const black = new DataTexture(new Uint8Array(4), 1, 1);
   black.needsUpdate = true;
@@ -71,14 +90,17 @@ export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Pr
   const uDim = { value: 1 };
   const atlases = new Map<string, ShaderMaterial>();
   const [gltf] = await Promise.all([
-    loader.parseAsync(glb, ROOT),
-    ...Object.entries(anchors.atlases).map(async ([name, scale]) => {
+    get(ROOT + files.room, signal)
+      .then((blob) => new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer())
+      .then((glb) => loader.parseAsync(glb, ROOT)),
+    ...ATLASES.map(async ([name, scale]) => {
       const [base, lamp] = await Promise.all([
-        atlasTexture(`${ROOT}${name}-base.webp`, renderer, signal),
-        scale.lamp ? atlasTexture(`${ROOT}${name}-lamp.webp`, renderer, signal) : black,
+        atlasTexture(scale.files.s, renderer, signal, level.anisotropy),
+        scale.files.lamp ? atlasTexture(scale.files.lamp, renderer, signal, level.anisotropy) : black,
       ]);
       textures.push(base);
       if (lamp !== black) textures.push(lamp);
+      renderer.initTexture(base); // while the rest is still on its way
       atlases.set(name, bakedMaterial(base, lamp, scale, uLamp, uDim));
     }),
   ]);
@@ -141,14 +163,16 @@ export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Pr
   for (const t of textures) {
     if (signal.aborted) break;
     renderer.initTexture(t); // upload before the reveal, one per task so the page stays responsive
-    await new Promise((next) => setTimeout(next));
+    await breathe();
   }
-  // WebP, not KTX2: the Basis transcoder builds functions from strings, which the CSP forbids
-  const sharpen = async (still: () => Promise<void>) => {
-    for (const [name, { fine }] of Object.entries(anchors.atlases)) {
-      if (!fine) continue;
-      const tex = await atlasTexture(`${ROOT}${name}-base-4096.webp`, renderer, signal);
-      await still();
+  // AVIF, not KTX2: the Basis transcoder builds functions from strings, which the CSP forbids
+  const sharpen = async (level: () => Level, still: () => Promise<void>) => {
+    const steps = (["m", "l"] as const).flatMap((size) => ATLASES.map(([name, a]) => ({ name, size, file: a.files[size] })));
+    for (const { name, size, file } of steps) {
+      if (!file || !level().sizes.includes(size)) continue;
+      const tex = await atlasTexture(file, renderer, signal, level().anisotropy);
+      // the largest ones take a moment to upload; the others change unseen while the camera moves in
+      if (size === "l" || level().name !== "high") await still();
       if (signal.aborted) return (tex.image as ImageBitmap).close();
       renderer.initTexture(tex);
       const { base } = atlases.get(name)!.uniforms;

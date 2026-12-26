@@ -70,7 +70,6 @@ export function Stage() {
         .then((m) => {
           if (cancelled) return;
           const t = m as unknown as ThreeModule;
-          if (t.canRun3D?.() === false) return fail("not supported here");
           three.current = t;
           dispose = t.mount(el, {
             onReady: () => setState({ ready: true }),
@@ -81,12 +80,14 @@ export function Stage() {
           });
         })
         .catch(fail);
-    const idle = "requestIdleCallback" in window;
-    const handle = idle ? requestIdleCallback(start, { timeout: 500 }) : window.setTimeout(start, 100);
+    let handle = 0;
+    const frame = requestAnimationFrame(() => {
+      handle = window.setTimeout(start);
+    });
     return () => {
       cancelled = true;
-      if (idle) cancelIdleCallback(handle);
-      else clearTimeout(handle);
+      cancelAnimationFrame(frame);
+      clearTimeout(handle);
       dispose?.();
       three.current = null;
       for (const s of document.querySelectorAll("[data-docked]")) s.removeAttribute("data-docked");

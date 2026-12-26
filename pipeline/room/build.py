@@ -610,8 +610,8 @@ cable("news_cable", [(NX, NY - 0.2, -1.545), (NX - 0.02, 1.0, -1.585), (NX - 0.1
 cable("floor_cable", [(0.28, 0.645, -1.42), (0.55, 0.4, -1.5), (0.6, 0.1, -1.55), (0.72, 0.012, -1.56), (1.0, 0.2, -1.59)], 0.004)
 box("wall_socket", (1.0, 0.27, BACK + 0.006), (0.08, 0.08, 0.012), WHITE, "desk", 0.003)
 
-# mug and pen, at the back left behind the notebook
-MX, MZZ = -0.93, -1.33
+# mug between the monitor and the laptop; pen at the back left
+MX, MZZ = 0.41, -1.3
 cyl("mug", (MX, DT + 0.003, MZZ), (MX, DT + 0.098, MZZ), 0.039, CERAMIC, "desk", 0.041, 32)
 cyl("mug_coffee", (MX, DT + 0.0985, MZZ), (MX, DT + 0.0988, MZZ), 0.036, COFFEE, "desk", seg=32)
 cable("mug_handle", [(MX - 0.038, DT + 0.08, MZZ), (MX - 0.068, DT + 0.07, MZZ + 0.005), (MX - 0.066, DT + 0.035, MZZ + 0.005), (MX - 0.038, DT + 0.025, MZZ)], 0.0055, CERAMIC)
@@ -716,7 +716,7 @@ adopt(o, node)
 hit("screen_laptop", *bounds(parts + lid))
 
 # ---------------------------------------------------------------- phone on its stand, left of the monitor
-PX, PZ, PS = -0.56, -1.17, 1.35
+PX, PZ, PS = -0.46, -1.17, 1.35
 PYAW, TILT = math.radians(24), math.radians(-18)
 PY = DT + 0.02 + 0.1441 * PS / 2 * math.cos(TILT)
 PM = at(PX, PY, PZ, PYAW) @ R(TILT, 0, 0).to_matrix().to_4x4() @ Matrix.Scale(PS, 4)
@@ -749,7 +749,7 @@ bk = (back.x, back.z, -back.y)
 foot = (PX - math.sin(PYAW) * 0.05, PZ - math.cos(PYAW) * 0.05)
 cyl("stand_arm", (foot[0], DT + 0.012, foot[1]), bk, 0.009, ALU, "side")
 box("stand_foot", (PX - math.sin(PYAW) * 0.025, DT + 0.008, PZ - math.cos(PYAW) * 0.025), (0.11, 0.01, 0.13), ALU, "side", 0.005, 3, rot=(0, PYAW, 0))
-cable("phone_cable", [(bk[0], bk[1] - 0.01, bk[2]), (bk[0] - 0.01, DT + 0.02, bk[2] - 0.08), (-0.6, DT + 0.005, -1.36), (-0.58, DT + 0.004, -1.5), (-0.55, 0.66, -1.555)], 0.002, WHITE, "side")
+cable("phone_cable", [(bk[0], bk[1] - 0.01, bk[2]), (bk[0] - 0.01, DT + 0.02, bk[2] - 0.08), (PX - 0.04, DT + 0.005, -1.36), (PX - 0.02, DT + 0.004, -1.5), (PX + 0.01, 0.66, -1.555)], 0.002, WHITE, "side")
 
 # ---------------------------------------------------------------- desk chair, pushed out of the way
 CH = (-1.75, 0.72)
@@ -791,6 +791,12 @@ for i, slug in enumerate(HOLOS):
     # the face the camera frames: the object with its hologram above it
     item("holo_" + slug, at(x, SHY + 0.41, SHZ + 0.04), 0.74, 0.84)
     hit("holo_" + slug, [x - 0.112, SHY, SHZ - 0.1], [x + 0.112, SHY + 0.215, SHZ + 0.11], 0.008)
+
+# ---------------------------------------------------------------- the office building on the desk, drawn at runtime like the objects above
+OBX, OBZ = -0.83, -1.4
+box("office_base", (OBX, DT + 0.006, OBZ), (0.27, 0.012, 0.23), BLACK, "desk", 0.003)
+item("holo_folivora", at(OBX, DT + 0.41, OBZ + 0.04), 0.74, 0.84)
+hit("holo_folivora", [OBX - 0.16, DT, OBZ - 0.1], [OBX + 0.32, DT + 0.605, OBZ + 0.11], 0.008)
 
 # ---------------------------------------------------------------- hardware bench
 # modelled facing +X around (OX, OZ), then turned as one to stand against the back wall
@@ -1096,6 +1102,7 @@ light("awards", "AREA", (W - 0.2, 2.32, AWZ), 20, "#ffd2a6", 0.03, (W - 0.03, 1.
 for y in (1.704, 1.394):
     light("strip_shelf", "AREA", (SX, y * LBS, SZ + 0.2 * LBS), 4.5, "#ffcb98", 1.1, (SX, y * LBS - 0.4, SZ + 0.1), 0.02)
 light("shelf_wash", "AREA", (0, SHY + 0.012, BACK + 0.02), 7, "#ffcb98", 1.9, (0, SHY + 0.5, BACK + 0.06), 0.015)
+light("office", "POINT", (OBX, DT + 0.12, OBZ + 0.14), 0.7, "#ffbe78", 0.05)
 light("floor_lamp", "POINT", (FLX, 0.99, FLZ), 28, "#ffc48f", 0.06)
 light("ceiling_soft", "AREA", (0.0, 2.74, 0.45), 85, "#d4dae4", 2.6, (0.0, 0.0, 0.45), 1.8)
 light("key", "AREA", (0.5, 2.55, 1.7), 75, "#d9dde6", 1.6, (-0.1, 0.8, -1.2), 0.8)

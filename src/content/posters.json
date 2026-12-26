@@ -1,0 +1,212 @@
+{
+ "files": {
+  "home-landscape": "poster-home-landscape.e374e524.webp",
+  "start-landscape": "poster-start-landscape.01590a51.webp",
+  "home-portrait": "poster-home-portrait.62d9a0d9.webp",
+  "start-portrait": "poster-start-portrait.4f31eb00.webp"
+ },
+ "spots": {
+  "landscape": {
+   "projects": [
+    39.6,
+    49.1,
+    20.8,
+    27.9
+   ],
+   "holo-agentwarden": [
+    30.4,
+    32.6,
+    6.4,
+    9.3
+   ],
+   "holo-cra-copilot": [
+    36.1,
+    32.6,
+    5.8,
+    9.3
+   ],
+   "holo-elastic-siem-ai-soc-automation": [
+    41.8,
+    32.6,
+    5.2,
+    9.3
+   ],
+   "holo-susie-ai-compliance-review": [
+    47.6,
+    32.6,
+    4.9,
+    9.3
+   ],
+   "holo-adsb-spoofing-detector": [
+    52.9,
+    32.6,
+    5.2,
+    9.3
+   ],
+   "holo-ai-jailbreak-lab": [
+    58,
+    32.6,
+    5.8,
+    9.3
+   ],
+   "holo-ai-agent-permission-audit": [
+    63.1,
+    32.6,
+    6.4,
+    9.3
+   ],
+   "holo-folivora": [
+    29.1,
+    53.3,
+    11.6,
+    23.1
+   ],
+   "skills": [
+    59.9,
+    65.1,
+    19.6,
+    20.7
+   ],
+   "book-agentwarden": [
+    1.8,
+    30.1,
+    7.2,
+    12
+   ],
+   "book-cra-copilot": [
+    7.3,
+    30.1,
+    7,
+    12
+   ],
+   "book-elastic-siem-ai-soc-automation": [
+    12.8,
+    30.2,
+    6.6,
+    11.9
+   ],
+   "book-susie-ai-compliance-review": [
+    18.2,
+    30.1,
+    6.4,
+    12
+   ],
+   "book-adsb-spoofing-detector": [
+    4.5,
+    44.4,
+    6.9,
+    11.5
+   ],
+   "book-ai-jailbreak-lab": [
+    9.9,
+    44.4,
+    6.8,
+    11.6
+   ],
+   "book-ai-agent-permission-audit": [
+    15.3,
+    44.4,
+    6.5,
+    11.6
+   ],
+   "news": [
+    59.2,
+    42.1,
+    14.6,
+    17.4
+   ],
+   "contact": [
+    36.2,
+    66.2,
+    6.6,
+    15.1
+   ],
+   "about": [
+    23.9,
+    75.6,
+    12.4,
+    12.4
+   ]
+  },
+  "portrait": {
+   "projects": [
+    27.2,
+    46.4,
+    40.6,
+    15.5
+   ],
+   "holo-agentwarden": [
+    8.3,
+    37,
+    12.1,
+    5.3
+   ],
+   "holo-cra-copilot": [
+    19.7,
+    37,
+    11.3,
+    5.3
+   ],
+   "holo-elastic-siem-ai-soc-automation": [
+    31.2,
+    37,
+    10.5,
+    5.3
+   ],
+   "holo-susie-ai-compliance-review": [
+    42.6,
+    37,
+    9.8,
+    5.3
+   ],
+   "holo-adsb-spoofing-detector": [
+    53.8,
+    37,
+    10.1,
+    5.3
+   ],
+   "holo-ai-jailbreak-lab": [
+    64.4,
+    37,
+    11,
+    5.3
+   ],
+   "holo-ai-agent-permission-audit": [
+    75,
+    37,
+    11.8,
+    5.3
+   ],
+   "holo-folivora": [
+    6.3,
+    48.9,
+    22.3,
+    12.8
+   ],
+   "skills": [
+    67.1,
+    55.4,
+    31.2,
+    9
+   ],
+   "news": [
+    67,
+    42.3,
+    28.9,
+    10.1
+   ],
+   "contact": [
+    21.5,
+    56,
+    12,
+    7.5
+   ],
+   "about": [
+    2.4,
+    60.5,
+    19.3,
+    4.6
+   ]
+  }
+ }
+}

@@ -31,10 +31,15 @@ export function addCsp(html) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const pages = readdirSync("out", { recursive: true }).filter((f) => f.endsWith(".html"));
+  const files = readdirSync("out", { recursive: true });
+  const pages = files.filter((f) => f.endsWith(".html"));
+  // the inline script in layout.tsx asks for the 3D code early; only the finished build knows its file names
+  const code = files.filter((f) => /chunks.*\.js$/.test(f) && /WebGLRenderer|__room/.test(readFileSync(join("out", f), "utf8"))).map((f) => `/${f.replaceAll("\\", "/")}`);
+  // only the first one, in <head>: the copy in React's data has a fixed length
+  if (!code.length) throw new Error("no 3D code in the build");
   for (const page of pages) {
     const file = join("out", page);
-    writeFileSync(file, addCsp(readFileSync(file, "utf8")));
+    writeFileSync(file, addCsp(readFileSync(file, "utf8").replace("__THREE__", code.join(" "))));
   }
   console.log(`CSP added to ${pages.length} pages`);
 }

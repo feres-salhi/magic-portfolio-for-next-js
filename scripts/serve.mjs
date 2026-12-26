@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
+import { brotliCompressSync } from "node:zlib";
 import { GET as news } from "../api/news.mjs";
 
 const config = JSON.parse(readFileSync("vercel.json", "utf8"));
@@ -9,8 +10,11 @@ const types = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".svg": "image/svg+xml", ".jpg": "image/jpeg", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2",
   ".pdf": "application/pdf", ".xml": "application/xml", ".txt": "text/plain; charset=utf-8", ".glb": "model/gltf-binary",
-  ".wasm": "application/wasm", ".ktx2": "image/ktx2",
+  ".avif": "image/avif", ".gz": "application/octet-stream",
 };
+// the CDN compresses text; so does this
+const packed = new Map();
+const pack = (p, key = p + statSync(p).mtimeMs) => packed.get(key) ?? packed.set(key, brotliCompressSync(readFileSync(p))).get(key);
 const file = (p) => existsSync(p) && statSync(p).isFile();
 
 // stands in for the CDN: one answer is kept for the time the function asks for
@@ -42,6 +46,9 @@ createServer(async (req, res) => {
   const base = join("out", normalize(path));
   const found = [base, `${base}.html`, join(base, "index.html")].find(file);
   const target = found ?? join("out", "404.html");
+  if (path.startsWith("/_next/static/")) res.setHeader("cache-control", "public, max-age=31536000, immutable");
+  const br = /\.(html|js|css|json|svg|xml|txt)$/.test(target) && req.headers["accept-encoding"]?.includes("br");
+  if (br) res.setHeader("content-encoding", "br");
   res.writeHead(found ? 200 : 404, { "content-type": types[extname(target)] ?? "application/octet-stream" });
-  res.end(readFileSync(target));
+  res.end(br ? pack(target) : readFileSync(target));
 }).listen(process.env.PORT ?? 4310, () => console.log(`http://localhost:${process.env.PORT ?? 4310}`));

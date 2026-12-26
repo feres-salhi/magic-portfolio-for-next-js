@@ -112,17 +112,15 @@ button:hover { border-color: var(--paper); }
 }
 
 /* ---------- the picture shown until the room is live ----------
-   Taken from the room by pipeline/room/poster.cjs, which also prints these factors. The height follows the
-   camera's field of view (poseFov in math.ts), so the live room fades in exactly over the picture. */
-.poster { display: none; --poster: url(/scene/poster-home-landscape.webp); --k0: 0.8581; --k1: 1.2471; --k2: 1.2569; background: var(--midnight) var(--poster) center / auto max(calc(var(--k0) * 100dvh), min(calc(var(--k1) * 100dvh), calc(var(--k2) * 100dvw))) no-repeat; }
-:root[data-poster="start"] .poster { --poster: url(/scene/poster-start-landscape.webp); --k2: 1.8454; }
-@media (max-aspect-ratio: 4/5) {
-  .poster { --poster: url(/scene/poster-home-portrait.webp); --k0: 1.0011; --k1: 1.7223; --k2: 2.1753; }
-  :root[data-poster="start"] .poster { --poster: url(/scene/poster-start-portrait.webp); --k2: 2.8497; }
-}
+   posters.css sets the file and its size: the live room fades in exactly over the picture. */
+.poster { display: none; }
 :root[data-view="3d"] .poster { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 :root[data-view="3d"][data-ready] .poster { visibility: hidden; transition: visibility 0s 0.4s; }
-:root[data-nogl] .poster { display: block; margin-top: var(--bar); height: min(60vh, 52.5vw); background-size: cover; }
+/* no 3D here: the same picture, with links on the things in it (ui/Picture.tsx) */
+:root[data-nogl] .poster { display: block; position: relative; margin-top: var(--bar); width: 100%; max-height: none; background-position: center; background-size: cover; overflow: hidden; }
+.poster a { position: absolute; border-radius: 4px; }
+.poster a:is(:hover, :focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; background: rgb(111 214 255 / 0.14); }
+:root:not([data-nogl]) .poster a { display: none; }
 :root[data-nogl] main.tour { padding-top: 0; }
 
 /* ---------- the room ---------- */
@@ -177,11 +175,6 @@ button:hover { border-color: var(--paper); }
 .keys { display: flex; flex-wrap: wrap; gap: 6px; }
 .keys button { display: grid; place-items: center; min-width: 44px; min-height: 40px; padding: 4px 8px; background: var(--graphite); }
 .keys svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
-.level { display: flex; }
-.level button { font-size: 14px; padding-inline: 10px; }
-.level button:first-child { border-radius: 4px 0 0 4px; }
-.level button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
-.level button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--graphite); }
 @media (min-aspect-ratio: 4/5) and (max-height: 640px) {
   .holo { gap: 8px; top: calc(var(--bar) + 56px); width: clamp(230px, 34vw, 360px); }
   .holo .say { min-height: 0; }
@@ -201,7 +194,6 @@ button:hover { border-color: var(--paper); }
 .story summary { min-height: 44px; display: list-item; padding-block: 8px; font-weight: 700; cursor: pointer; }
 .story ol { list-style: decimal; padding-left: 24px; }
 .story li { margin-top: 16px; }
-.story .tech { margin-top: 4px; font-size: 14px; color: #b4bdc9; }
 
 /* over the desk, never over the monitor or the news screen */
 .hint, .loading { position: fixed; z-index: 4; left: max(8px, var(--safe-l)); bottom: max(8px, var(--safe-b)); pointer-events: none; opacity: 1; transition: opacity 0.4s; }
@@ -225,6 +217,10 @@ button:hover { border-color: var(--paper); }
 }
 @media (max-width: 599px), (max-height: 500px) {
   .caption { font-size: 13px; }
+}
+/* a phone on its side: the name on the wall starts right below the header */
+@media (max-height: 500px) {
+  :root { --bar: calc(48px + env(safe-area-inset-top)); }
 }
 
 /* ---------- the tour ---------- */
@@ -308,6 +304,8 @@ main:focus { outline: none; }
 /* ---------- 3D view: the text stays in the document, out of sight and out of the tab order.
    Only the docked screen shows. The h1 and the short profile stay readable for screen readers. */
 :root[data-view="3d"] .tour { position: fixed; inset: 0; z-index: 1; overflow: hidden; visibility: hidden; padding: 0; pointer-events: none; }
+/* laying out the unseen text took a phone a quarter of a second */
+:root[data-view="3d"] .tour section:not(#arrival, #news, :has([data-docked], [data-leaving], dialog[open])) { content-visibility: hidden; }
 :root[data-view="3d"] .tour :is(h1, .role, .profile) { visibility: visible; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :root[data-view="3d"] .tour :is([data-docked], [data-leaving]) { visibility: visible; pointer-events: auto; }
 

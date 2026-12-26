@@ -50,7 +50,8 @@ export function dimmable<M extends MeshBasicMaterial>(material: M, uDim: IUnifor
     shader.uniforms.uDim = uDim;
     shader.fragmentShader = shader.fragmentShader
       .replace("void main() {", "uniform float uDim;\nvoid main() {")
-      .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.rgb *= uDim;");
+      // a see-through surface also has to vanish, or it would cover the hologram's background with black
+      .replace("#include <opaque_fragment>", `#include <opaque_fragment>\ngl_FragColor${material.transparent ? "" : ".rgb"} *= uDim;`);
   };
   return material;
 }

@@ -1,0 +1,10 @@
+/* written by pipeline/room/poster.cjs */
+.poster { --poster: url(/scene/poster-home-landscape.e374e524.webp); --k0: 0.8581; --k1: 1.2471; --k2: 1.2569; aspect-ratio: 1.75; background: var(--midnight) var(--poster) center / auto max(calc(var(--k0) * 100dvh), min(calc(var(--k1) * 100dvh), calc(var(--k2) * 100dvw))) no-repeat; }
+:root[data-poster="start"]:not([data-nogl]) .poster { --poster: url(/scene/poster-start-landscape.01590a51.webp); --k0: 0.8581; --k1: 1.2471; --k2: 1.8454; }
+.poster .portrait { display: none; }
+@media (max-aspect-ratio: 4/5) {
+  .poster { --poster: url(/scene/poster-home-portrait.62d9a0d9.webp); --k0: 1.0011; --k1: 1.7223; --k2: 2.1753; aspect-ratio: 0.5; }
+  :root[data-poster="start"]:not([data-nogl]) .poster { --poster: url(/scene/poster-start-portrait.4f31eb00.webp); --k0: 1.0011; --k1: 1.7223; --k2: 2.8497; }
+  .poster .portrait { display: block; }
+  .poster .landscape { display: none; }
+}
