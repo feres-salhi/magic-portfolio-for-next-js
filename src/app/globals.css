@@ -114,8 +114,8 @@ button:hover { border-color: var(--paper); }
 /* ---------- the picture shown until the room is live ----------
    Taken from the room by pipeline/room/poster.cjs, which also prints these factors. The height follows the
    camera's field of view (poseFov in math.ts), so the live room fades in exactly over the picture. */
-.poster { display: none; --poster: url(/scene/poster-home-landscape.webp); --k0: 0.8581; --k1: 1.3261; --k2: 1.2567; background: var(--midnight) var(--poster) center / auto max(calc(var(--k0) * 100dvh), min(calc(var(--k1) * 100dvh), calc(var(--k2) * 100dvw))) no-repeat; }
-:root[data-poster="start"] .poster { --poster: url(/scene/poster-start-landscape.webp); --k2: 1.8452; }
+.poster { display: none; --poster: url(/scene/poster-home-landscape.webp); --k0: 0.8581; --k1: 1.2471; --k2: 1.2569; background: var(--midnight) var(--poster) center / auto max(calc(var(--k0) * 100dvh), min(calc(var(--k1) * 100dvh), calc(var(--k2) * 100dvw))) no-repeat; }
+:root[data-poster="start"] .poster { --poster: url(/scene/poster-start-landscape.webp); --k2: 1.8454; }
 @media (max-aspect-ratio: 4/5) {
   .poster { --poster: url(/scene/poster-home-portrait.webp); --k0: 1.0011; --k1: 1.7223; --k2: 2.1753; }
   :root[data-poster="start"] .poster { --poster: url(/scene/poster-start-portrait.webp); --k2: 2.8497; }

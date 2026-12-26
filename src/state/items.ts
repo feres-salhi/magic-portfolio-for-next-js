@@ -21,7 +21,7 @@ export const ITEMS: readonly Item[] = [
   { id: "library", node: "library", label: "Library" },
   ...projects.map((p) => ({ id: `book-${p.slug}`, node: `book_${p.slug}`, label: `Book: ${p.short}` })),
   { id: "achievements", node: "awards", label: "Achievements" },
-  ...achievements.map((a) => ({ id: `award-${a.id}`, node: `award_${a.id}`, label: a.title })),
+  ...achievements.flatMap((a) => (a.id ? [{ id: `award-${a.id}`, node: `award_${a.id}`, label: a.title }] : [])),
   { id: "board", node: "board", label: "AgentWarden architecture" },
 ];
 

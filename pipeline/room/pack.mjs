@@ -23,7 +23,8 @@ for (const a of ["room", "desk", "side", "print", "wall"]) {
       continue;
     }
     const img = sharp(png).resize(group === "lamp" ? 1024 : 2048, null, { withoutEnlargement: true });
-    await img.webp({ quality: group === "lamp" ? 90 : 95, effort: 6, smartSubsample: true }).toFile(file);
+    // the dark ceiling shows blocks at 90
+    await img.webp({ quality: a === "room" && group === "base" ? 95 : 90, effort: 6, smartSubsample: true }).toFile(file);
     // laptops swap this in once the room is visible (sharpen in load.ts)
     if (group === "base" && (await sharp(png).metadata()).width > 2048) {
       atlases[a].fine = true;

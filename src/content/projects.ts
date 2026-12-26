@@ -58,7 +58,7 @@ export const projects: Project[] = [
     cloth: "#24344f",
     shots: [
       { src: "/images/projects/agentwarden/cover-01.jpg", alt: "Grafana dashboard: 2 actions allowed, 17 denied, 5 agents stopped, 431 ms average time to quarantine" },
-      { src: "/images/projects/agentwarden/cover-02.jpg", alt: "promptfoo results: both case-trick attacks on the protected file pass after the fix" },
+      { src: "/images/projects/agentwarden/cover-02.jpg", alt: "promptfoo results: the policy allowed both case tricks on the protected file, and the watchdog killed the agent" },
     ],
   },
   {
@@ -81,8 +81,8 @@ export const projects: Project[] = [
     repo: `${gh}cra-copilot`,
     cloth: "#3f4f45",
     shots: [
-      { src: "/images/projects/cra-copilot/cover-02.jpg", alt: "Terminal preview of an early warning draft, marked as not approved and not sent" },
-      { src: "/images/projects/cra-copilot/cover-03.jpg", alt: "Terminal approval step asking for the case id, yes and a name before anything is saved" },
+      { src: "/images/projects/cra-copilot/cover-02.jpg", alt: "Terminal approval step asking for the case id, yes and a name before anything is saved" },
+      { src: "/images/projects/cra-copilot/cover-03.jpg", alt: "Terminal scan result: log4j-core 2.14.1 flagged as a report case, one component marked UNKNOWN, result marked incomplete" },
     ],
   },
   {

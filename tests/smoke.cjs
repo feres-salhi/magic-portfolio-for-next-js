@@ -111,7 +111,7 @@ const exits = async (part) => {
       }
       else if (!same(from, await pose(p))) wrong.push(`${id}: ${name} came back to another view`);
     }
-  check(`${mine.length} of ${all.length} items x ${Object.keys(ways).length} exits return to the exact view`, all.length === 21 && !wrong.length, { n: all.length, wrong });
+  check(`${mine.length} of ${all.length} items x ${Object.keys(ways).length} exits return to the exact view`, all.length === 18 && !wrong.length, { n: all.length, wrong });
   if (noEmpty.length) console.log(`note  no empty spot beside: ${noEmpty.join(", ")} (left with Escape)`);
   check("exits: clean", !p.errors.length, p.errors);
   await close(p);
@@ -177,7 +177,7 @@ const groups = {
     check("refresh keeps the item", (await hash(p)) === "#library" && (await back(p).isVisible()), await hash(p));
     await close(p);
 
-    for (const [from, want] of [["skills", "#skills"], ["award-bac", "#award-bac"]]) {
+    for (const [from, want] of [["skills", "#skills"], ["award-google-cyber", "#award-google-cyber"]]) {
       p = await open(`/#${from}`);
       await ready(p);
       await settle(p);
@@ -203,7 +203,7 @@ const groups = {
     await settle(p);
     // the lamp and the flags switch in place
     const names = (await p.locator(".things button:not([data-flag])").allTextContents()).filter((n) => n !== "Bench lamp");
-    check("a button for every item", names.length >= 20, names.length);
+    check("a button for every item", names.length === 18, names.length);
     if (!(await pose(p))) console.log("skip  exact camera return (no window.__room)");
     const methods = {
       "Back button": () => back(p).click(),
@@ -409,7 +409,7 @@ const groups = {
     await settle(p, 800);
     const ids = await p.evaluate(() => [...document.querySelectorAll("main [id]")].map((e) => e.id));
     const books = ["agentwarden", "cra-copilot", "elastic-siem-ai-soc-automation", "susie-ai-compliance-review", "adsb-spoofing-detector", "ai-jailbreak-lab", "ai-agent-permission-audit"];
-    const awards = ["hacker-contest", "google-cyber", "futury", "gray-swan", "bac"];
+    const awards = ["hacker-contest", "google-cyber"];
     const missing = [...SECTIONS, ...books.map((b) => `book-${b}`), ...awards.map((a) => `award-${a}`)].filter((id) => !ids.includes(id));
     check("text view: an element for every item", !missing.length, missing);
     check("text view: scrolls, no canvas", await p.evaluate(() => document.documentElement.scrollHeight > innerHeight * 3 && !document.querySelector("canvas")));

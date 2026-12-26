@@ -47,10 +47,11 @@ export const education = [
   { name: "Baccalauréat", detail: "2023, with honors, top 0.7% of students nationwide." },
 ];
 
-export type AwardId = "hacker-contest" | "google-cyber" | "futury" | "gray-swan" | "bac";
+export type AwardId = "hacker-contest" | "google-cyber";
 
 export const achievements: {
-  id: AwardId;
+  /** the frame on the wall of the room, if it has one */
+  id?: AwardId;
   title: string;
   by: string;
   when: string;
@@ -74,7 +75,6 @@ export const achievements: {
     link: { label: "Verify on Coursera", href: "https://coursera.org/verify/professional-cert/G82BV3VI0JGJ" },
   },
   {
-    id: "futury",
     title: "Futury Build Days 2026, AI Edition",
     by: "Futury, hessian.AI, MAINGAU and ITSG",
     when: "October 2026, Frankfurt",
@@ -82,7 +82,6 @@ export const achievements: {
     link: { label: "View the certificate", href: "/images/projects/susie/certificate-full.jpg" },
   },
   {
-    id: "gray-swan",
     title: "Gray Swan Arena, participant",
     by: "Gray Swan, online",
     when: "AI red teaming",
@@ -90,7 +89,6 @@ export const achievements: {
     link: { label: "About the arena", href: "https://app.grayswan.ai/arena" },
   },
   {
-    id: "bac",
     title: "Baccalauréat with honors",
     by: "Tunisia",
     when: "2023",

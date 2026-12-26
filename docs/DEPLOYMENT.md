@@ -25,7 +25,6 @@ The site shows headline, source, time and a link, never article text or images.
 | NIST | allowed, credit requested |
 | CISA | linking allowed, headlines not mentioned |
 | The Hacker News | no terms found |
-| BleepingComputer | page blocked to automated reading; search summaries say written permission is needed for redistribution. **Decide before publishing** |
 
 To remove a source, delete its line in `lib/feeds.mjs`.
 

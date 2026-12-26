@@ -459,7 +459,7 @@ def lettering(name, body, width, x, y, color, extrude, embolden):
     return k * (max(ys) - min(ys))
 
 
-SX_, SY_, SW_ = 0.08, 2.0, 1.5
+SX_, SY_, SW_ = 0.08, 2.22, 1.5
 SH_ = lettering("sign", "FARES SALHI", SW_, SX_, SY_, "#eeeae0", 0.014, 0.0034)
 TY_, TW_ = SY_ - SH_ / 2 - 0.082, 0.88
 TH_ = lettering("tagline", "AI security and cybersecurity", TW_, SX_, TY_, "#b4e4ea", 0.008, 0.0028)
@@ -777,6 +777,21 @@ def chair():
 
 chair()
 
+# ---------------------------------------------------------------- project shelf: seven stands, one hologram each
+# the objects on the stands move, so they are drawn at runtime (src/three/baits); here are the shelf and the nodes
+SHY, SHZ, STAND = 1.715, BACK + 0.16, 0.012
+HOLOS = ["agentwarden", "cra-copilot", "elastic-siem-ai-soc-automation", "susie-ai-compliance-review", "adsb-spoofing-detector", "ai-jailbreak-lab", "ai-agent-permission-audit"]
+box("holo_shelf", (0, SHY - 0.012, BACK + 0.13), (1.98, 0.024, 0.26), OAK, "wall", 0.003, weight=1.2)
+box("holo_shelf_strip", (0, SHY + 0.004, BACK + 0.012), (1.9, 0.008, 0.012), mat("strip", "#ffc48a", emit=5), "wall", 0, weight=0.3)
+for x in (-0.45, 0.45):
+    box("holo_bracket", (x, SHY - 0.05, BACK + 0.09), (0.012, 0.052, 0.18), BLACK, "wall", 0.002, 1, weight=0.4)
+for i, slug in enumerate(HOLOS):
+    x = (i - 3) * 0.28
+    cyl("holo_stand", (x, SHY, SHZ), (x, SHY + STAND, SHZ), 0.1, BLACK, "wall", 0.096, 40)
+    # the face the camera frames: the object with its hologram above it
+    item("holo_" + slug, at(x, SHY + 0.41, SHZ + 0.04), 0.74, 0.84)
+    hit("holo_" + slug, [x - 0.112, SHY, SHZ - 0.1], [x + 0.112, SHY + 0.215, SHZ + 0.11], 0.008)
+
 # ---------------------------------------------------------------- hardware bench
 # modelled facing +X around (OX, OZ), then turned as one to stand against the back wall
 OX, OZ = -2.31, -0.56
@@ -912,29 +927,15 @@ def award(aid, art, x, y, w, h, style):
             box("aw_strap", (mid.x, mid.y, 0.012 + 0.003 * s), (0.026, ln, 0.0016), mat("strap", "#c4501c", 0.95), "wall", 0, rot=(0, 0, -math.atan2(b.x - a.x, b.y - a.y)), weight=0.4)
         cyl("aw_peg", (x, top - 0.004, 0), (x, top - 0.004, 0.05), 0.012, OAK, "wall")
         fz = 0.016
-    elif style == "plate":
-        box("aw_plate", (x, y, 0.026), (w, h, 0.008), WHITE, "wall", 0.003, 2, weight=0.3)
-        q(w - 0.008, h - 0.008, 0.0304)
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                px, py = x + sx * (w / 2 - 0.022), y + sy * (h / 2 - 0.022)
-                cyl("aw_bolt", (px, py, 0), (px, py, 0.036), 0.008, BRASS, "wall", seg=16)
-        fz = 0.031
-    elif style == "plaque":
-        box("aw_board", (x, y, 0.011), (w + 0.05, h + 0.05, 0.022), OAK, "wall", 0.006, 3, weight=0.6)
-        q(w, h, 0.0228)
-        fw, fh, fz = w + 0.05, h + 0.05, 0.023
     return (x, y, fz, fw, fh)
 
 
 AM = at(W, 0, AWZ, -math.pi / 2)
 faces = []
 for args in [
-    ("hacker-contest", "award-hacker-contest.png", -0.62, 1.60, 0.36, 0.45, "badge"),
-    ("google-cyber", "award-google-cyber.png", 0.02, 1.91, 0.44, 0.32, "frame"),
-    ("futury", "award-futury.png", 0.02, 1.40, 0.40, 0.30, "plate"),
-    ("gray-swan", "award-gray-swan.png", 0.59, 1.37, 0.26, 0.26, "plaque"),
-    ("bac", "award-bac.png", 0.59, 1.87, 0.272, 0.34, "frame"),
+    # a pair, centred under the picture light, centres on one line
+    ("hacker-contest", "award-hacker-contest.png", -0.5, 1.64, 0.36, 0.45, "badge"),
+    ("google-cyber", "award-google-cyber.png", 0.34, 1.64, 0.56, 0.407, "frame"),
 ]:
     out = []
     parts = made(lambda: out.append(award(*args)))
@@ -955,9 +956,9 @@ def pic_light():
 
 
 move(made(pic_light), AM)
-item("awards", at(W - 0.03, 1.66, AWZ - 0.03, -math.pi / 2), 1.75, 1.1)
+item("awards", at(W - 0.03, 1.68, AWZ, -math.pi / 2), 1.8, 1.1)
 # behind the single awards' hit boxes
-hit("awards", [W - 0.02, 1.08, AWZ - 0.95], [W, 2.26, AWZ + 0.87], 0)
+hit("awards", [W - 0.02, 1.2, AWZ - 0.85], [W, 2.26, AWZ + 0.85], 0)
 
 # ---------------------------------------------------------------- armchair, side table, floor lamp
 asset("side_table_01", "side", (2.3, 0, 0.02), rot_y=math.pi / 2, fix=diffuse_only(0.85, 0.95))
@@ -1094,6 +1095,7 @@ light("tag_halo", "AREA", (SX_, TY_, BACK + 0.04), 0.7, "#8fd8e0", TW_, (SX_, TY
 light("awards", "AREA", (W - 0.2, 2.32, AWZ), 20, "#ffd2a6", 0.03, (W - 0.03, 1.2, AWZ), 1.35)
 for y in (1.704, 1.394):
     light("strip_shelf", "AREA", (SX, y * LBS, SZ + 0.2 * LBS), 4.5, "#ffcb98", 1.1, (SX, y * LBS - 0.4, SZ + 0.1), 0.02)
+light("shelf_wash", "AREA", (0, SHY + 0.012, BACK + 0.02), 7, "#ffcb98", 1.9, (0, SHY + 0.5, BACK + 0.06), 0.015)
 light("floor_lamp", "POINT", (FLX, 0.99, FLZ), 28, "#ffc48f", 0.06)
 light("ceiling_soft", "AREA", (0.0, 2.74, 0.45), 85, "#d4dae4", 2.6, (0.0, 0.0, 0.45), 1.8)
 light("key", "AREA", (0.5, 2.55, 1.7), 75, "#d9dde6", 1.6, (-0.1, 0.8, -1.2), 0.8)

@@ -136,31 +136,6 @@ add("award-google-cyber", 1408, 1024, frame(1408, 1024, C.paper,
   T(1298, 800, "Completed 30 November 2026", 44, { fill: INK, anchor: "end" }) +
   T(110, 910, "Verify: coursera.org/verify/professional-cert/G82BV3VI0JGJ", 31, { fill: SOFT, font: "B612" })));
 
-add("award-futury", 1280, 960, frame(1280, 960, "#2c5560",
-  lines(104, 270, ["Futury", "Build Days"], 200, 180, { w: 850, s: 70 }) +
-  T(110, 560, "2026, AI Edition", 62, { w: 600, s: 85 }) +
-  lines(110, 650, ["Frankfurt, 26–27 October", "Team 10, security and privacy"], 48, 64, { fill: "#cfe0e2" }) +
-  role(110, 840, "Certificate of Completion", C.paper) +
-  // the team's block among the others
-  Array.from({ length: 12 }, (_, i) => R(968 + (i % 3) * 76, 130 + Math.floor(i / 3) * 76, 56, 56, i === 9 ? C.paper : "none", `stroke="${C.paper}" stroke-width="3" opacity="${i === 9 ? 1 : 0.4}"`)).join("")));
-
-add("award-gray-swan", 1024, 1024, frame(1024, 1024, C.paper,
-  lines(100, 270, ["Gray Swan", "Arena"], 190, 172, { w: 850, s: 70, fill: INK }) +
-  lines(106, 550, ["Indirect prompt injection", "challenge"], 56, 72, { fill: INK, w: 550 }) +
-  // a page whose one line is an instruction in disguise
-  [0, 1, 2, 3].map((i) => i === 2
-    ? R(106, 680 + i * 46, 640, 20, INK)
-    : P(`M106 ${690 + i * 46}H${[720, 800, 0, 560][i]}`, SOFT, 8, 'opacity=".45"')).join("") +
-  role(106, 920, "Participant", INK)));
-
-add("award-bac", 1024, 1280, frame(1024, 1280, C.paper,
-  T(100, 250, "Baccalauréat", 156, { w: 850, s: 68, fill: INK }) +
-  T(106, 340, "2023, with honors", 60, { w: 550, fill: INK }) +
-  // 1000 dots, 7 filled: 0.7%
-  Array.from({ length: 1000 }, (_, i) => `<circle cx="${111 + (i % 40) * 20.6}" cy="${430 + Math.floor(i / 40) * 20.6}" r="${i < 7 ? 8 : 4}" fill="${i < 7 ? INK : "#8d97a6"}"/>`).join("") +
-  T(100, 1110, "Top 0.7%", 160, { w: 850, s: 75, fill: INK }) +
-  T(106, 1180, "nationwide", 56, { fill: SOFT })));
-
 // ---------- bench note ----------
 add("bench-note", 1024, 768,
   R(0, 0, 1024, 768, "#e9e6dc") +

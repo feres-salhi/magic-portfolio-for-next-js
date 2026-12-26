@@ -131,7 +131,7 @@ export function createNewsScreen(
     ctx.fillText(item?.category ?? "News", x, head / 2 + small * 0.05, W - x - pad);
 
     ctx.fillStyle = MIDNIGHT;
-    const headline = Math.max(13, Math.round(W * 0.08));
+    const headline = Math.max(13, Math.round(W * (compact ? 0.08 : 0.086)));
     const leading = headline * (compact ? 1 : 1.1);
     const foot = small * (compact ? 1.2 : 1.5);
     const air = compact ? 0 : pad;

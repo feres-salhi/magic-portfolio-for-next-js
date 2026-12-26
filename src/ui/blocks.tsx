@@ -34,7 +34,7 @@ export function Achievements() {
   return (
     <ul className="rows awards">
       {achievements.map((a) => (
-        <li key={a.id} id={`award-${a.id}`} tabIndex={-1}>
+        <li key={a.title} id={a.id && `award-${a.id}`} tabIndex={a.id && -1}>
           <strong>{a.title}</strong>
           <span className="meta">
             {a.when}. {a.by}.
