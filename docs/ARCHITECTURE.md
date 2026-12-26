@@ -13,7 +13,7 @@
 
 States: `intro`, `free`, `travelling`, `focused`.
 
-- **free** holds yaw, pitch, position and zoom. Drag, keys, wheel, pinch and the buttons change them; position stays inside the `walk` box of `anchors.json`.
+- **free** holds yaw, pitch, position and zoom. Drag, keys, wheel, pinch and the buttons change them; position stays inside the `walk` box of `scene.json`.
 - **A flight** blends position with `lerp(p0 + v0*T*g(t), p1, smootherstep)` plus a small arc, and rotation with slerp plus the angular speed it started with. Because the starting speed is part of the formula, a new click or an exit in mid-flight continues without a jump.
 - **Exit** returns to the stored free view, bit for bit.
 - An item's pose comes from its node: the node's +Z faces the viewer, `w` and `h` are its size, and `fitFace` finds the distance at which it fits between header and caption.
@@ -25,7 +25,7 @@ States: `intro`, `free`, `travelling`, `focused`.
 | `focus`, URL hash, browser history | `src/ui/nav.ts` only |
 | `camera`, `hovered` | `src/three` (keyboard focus in `Hud.tsx` also sets `hovered`) |
 | `holoStep`, `holoPlaying` | `src/state/holo.ts` only |
-| `holoLevel`, `lampOn`, `newsPaused`, `flags`, `openProject` | the interface |
+| `lampOn`, `newsPaused`, `flags`, `openProject` | the interface |
 
 Entering an item from the room adds one history entry; going from item to item replaces it. So the browser Back button always leads to the room. Values that change every frame never enter React: the label over an item is moved directly.
 
@@ -33,19 +33,21 @@ Entering an item from the room adds one history entry; going from item to item r
 
 ## Holograms (`src/three/holo`)
 
-Each project object on the shelf (`holo-<slug>`) is an ordinary item: camera, exits, history and hash work as for every other item.
+Eight of them: one per project on the shelf (`holo-<slug>`) and the office building for the job (`holo-folivora`). Each is an ordinary item: camera, exits, history and hash work as for every other item.
 
-- **Words**: `src/content/holograms.ts` holds every step with both explanations. The text view prints the same data.
+- **Words**: `src/content/stories/<slug>.ts` holds the steps, `holograms.ts` the list. At most 35 words a step. The text view prints the same data.
+- **It plays like a video**: a click starts it, it repeats until the visitor leaves, and the last step ends where the first begins. With reduced motion it plays too, without flights, swaying and strong effects.
 - **Clock**: `src/state/holo.ts` is the only timer. `index.ts` advances it, then draws the scene from it; React writes the paragraph before the same frame is painted.
-- **Scene**: `scenes/<slug>.ts` returns `update(cue)`, which places everything from the cue alone. So any moment can be shown: previous, next, pause, still pictures and tests need no extra code. It loads when the object is hovered or opened, and is thrown away after closing.
-- **Figures and looks**: `kit.ts`. **Projector** (build, fold, cone, particles, dimming): `stage.ts`.
+- **Scene**: `scenes/<slug>.ts` returns `update(cue)`, which places everything from the cue alone. So any moment can be shown: previous, next, pause and tests need no extra code. It loads when the object is hovered or opened, and is thrown away after closing.
+- **A world of its own**: each scene exports `world`: colours, background, label shape, dust, movement, how it builds and folds. These are values for shared shaders, so a new world needs no new shader. `src/ui/sound.ts` has a voice for each.
+- **Materials and labels**: `kit.ts`. **Projector** (build, fold, cone, particles, dimming): `stage.ts`.
 - **Objects on the shelf**: `baits/<slug>.ts` moves one object, `toy.ts` lights it like the baked room, `shelf.ts` gives them turns.
 
-To add a project: a story, a scene (listed in `stage.ts`) and a bait (listed in `shelf.ts`). The stand and the node `holo_<slug>` come from `build.py`.
+To add a project: a story, a scene and a bait, each listed in the `index.ts` or `holograms.ts` beside them. The stand and the node `holo_<slug>` come from `build.py`.
 
 ## The room (`pipeline/room`)
 
-`build.py` holds every position, `bake.py` renders light into textures, `pack.mjs` compresses them, `poster.cjs` takes the opening pictures from the finished room. Five texture atlases (`room`, `desk`, `side`, `print`, `wall`), each with a `base` image and, where it matters, a `lamp` image (the bench lamp alone); the shader adds them in linear light. Furniture models and surface textures are from Poly Haven, CC0. Everything else is made by the scripts.
+`build.py` holds every position, `bake.py` renders light into textures, `pack.mjs` compresses them into `public/scene` and writes their names to `src/three/scene.json`, `poster.cjs` takes the opening pictures from the finished room and writes `posters.css` and `posters.json`. Every file name contains a hash of its content, so browsers may keep it for ever. Five texture atlases (`room`, `desk`, `side`, `print`, `wall`), each with a `base` image and, where it matters, a `lamp` image (the bench lamp alone); the shader adds them in linear light. Furniture models and surface textures are from Poly Haven, CC0. Everything else is made by the scripts.
 
 ## Opening picture
 
@@ -61,4 +63,4 @@ A small script in the head decides before the first paint: 3D or text, opening s
 
 ## Fallbacks
 
-WebGL2 present and no Save-Data: 3D. Reduced motion: the picture changes in a short fade instead of a flight, and the ticker does not move. No WebGL2, context lost for good, failed files: the picture of the room on top and the text view below. "Text view" is always in the header.
+WebGL2 present and no Save-Data: 3D. Reduced motion: the picture changes in a short fade instead of a flight, and the ticker does not move. No WebGL2, context lost for good, failed files: the picture of the room on top, with the things in it as links, and the text view below. "Text view" is always in the header.

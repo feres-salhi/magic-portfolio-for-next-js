@@ -49,6 +49,7 @@ Needed only when an object, light or artwork changes. Blender 4.5 LTS; about an 
     sh pipeline/room/bake.sh <blender> <assets dir> <work dir> 2048 64
     TOOLS=<node_modules with sharp and @gltf-transform/cli> node pipeline/room/pack.mjs <work dir>/bake
     npm run build && npm start
-    PLAYWRIGHT=<playwright> SHARP=<sharp> node pipeline/room/poster.cjs     (then copy the printed factors to .poster in globals.css, and build again)
+    PLAYWRIGHT=<playwright> SHARP=<sharp> node pipeline/room/poster.cjs
+    npm run build
 
-`<assets dir>` holds the Poly Haven downloads and is not in the repository: `desk_lamp_arm_01`, `modern_arm_chair_01`, `drawer_cabinet`, `side_table_01`, `potted_plant_04` as 2k glTF, and `tex/` with the maps named in `build.py`. Camera poses alone: edit `poses.json` and run the last three commands. For a quick look use `256 4` instead of `2048 64` (one minute).
+`<assets dir>` holds the Poly Haven downloads and is not in the repository: `desk_lamp_arm_01`, `modern_arm_chair_01`, `drawer_cabinet`, `side_table_01`, `potted_plant_04` as 2k glTF, and `tex/` with the maps named in `build.py`. Camera poses alone: edit `poses.json` and run the commands from `pack.mjs` on. For a quick look use `256 4` instead of `2048 64` (one minute).

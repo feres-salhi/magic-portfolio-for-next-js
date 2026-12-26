@@ -28,6 +28,21 @@ Night in Darmstadt, clear rather than dark. Light has reasons: the backlit name 
 
 The lit name on the wall, with "AI security and cybersecurity" below it. The object itself is the control: it glows, lifts slightly and shows its name on hover or keyboard focus. There are no markers or numbers.
 
+## Eight hologram worlds
+
+| Hologram | World | Colours |
+|---|---|---|
+| AgentWarden | guarded fortress | blue |
+| CRA Copilot | exploded blueprint inside a 24-hour ring | white and gold on deep blue |
+| Mini SOC | night control room | amber and cyan |
+| SÜSIE | paper pop-up book | ivory and burgundy |
+| ADS-B | living airspace | radar green |
+| Jailbreak lab | inside a mind | violet and magenta |
+| Permission audit | a detective's replay | black and white, orange |
+| Folivora Solutions | a house opened floor by floor | warm wood |
+
+Nothing is shared between them except this: red with a cross is danger, green with a check is safe. Never colour alone.
+
 ## Motion
 
 - Zoom in about 1.4 s, out about 1.1 s, item to item 1.4 to 2 s. Slow at both ends, a gentle arc, no roll.

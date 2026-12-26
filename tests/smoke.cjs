@@ -111,14 +111,53 @@ const exits = async (part) => {
       }
       else if (!same(from, await pose(p))) wrong.push(`${id}: ${name} came back to another view`);
     }
-  check(`${mine.length} of ${all.length} items x ${Object.keys(ways).length} exits return to the exact view`, all.length === 19 && !wrong.length, { n: all.length, wrong });
+  check(`${mine.length} of ${all.length} items x ${Object.keys(ways).length} exits return to the exact view`, all.length === 26 && !wrong.length, { n: all.length, wrong });
   if (noEmpty.length) console.log(`note  no empty spot beside: ${noEmpty.join(", ")} (left with Escape)`);
   check("exits: clean", !p.errors.length, p.errors);
   await close(p);
 };
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
 
+// one click, then no input at all: two full loops in real time, words and scene always in the same step; four at once
+const loops = async (part) => {
+  const list = await open("/?debug");
+  const slugs = await list.evaluate(() => [...document.querySelectorAll("details.story")].map((d) => d.id));
+  await close(list);
+  await Promise.all(
+    slugs.filter((_, i) => i % 2 === part).map(async (id) => {
+      const p = await open("/?debug", { width: 900, height: 600, init: () => sessionStorage.setItem("intro", "1") });
+      await ready(p);
+      await settle(p, 1000);
+      const r = await p.evaluate((i) => { const b = window.__room.rectOfItem(i); return [(b.left + b.right) / 2, b.bottom - 14]; }, id);
+      await p.mouse.click(...r);
+      await p.waitForFunction(() => window.__room.holo.progress() > 0, null, { timeout: 6000 });
+      const got = await p.evaluate(async () => {
+        const n = document.querySelectorAll(".dots button").length;
+        const first = document.querySelector(".holo").dataset.step;
+        const order = [];
+        let wrong = 0;
+        let frames = 0;
+        const end = performance.now() + 400000;
+        while (performance.now() < end) {
+          await new Promise((next) => requestAnimationFrame(next));
+          frames++;
+          const words = document.querySelector(".holo")?.dataset.step;
+          if (words !== window.__room.holo.shown()) wrong++;
+          if (order.at(-1) !== words) order.push(words);
+          if (order.length > 2 * n) break;
+        }
+        return { n, loops: order.filter((x) => x === first).length - 1, wrong, frames, order: order.length, regular: order.every((x, i) => x === order[i % n]) };
+      });
+      check(`${id}: two full loops without input`, got.loops === 2 && got.regular && !got.wrong, got);
+      check(`${id}: clean`, !p.errors.length, p.errors);
+      await close(p);
+    }),
+  );
+};
+
 const groups = {
+  loops1: () => loops(0),
+  loops2: () => loops(1),
   exits1: () => exits(0),
   exits2: () => exits(1),
   exits3: () => exits(2),
@@ -129,6 +168,8 @@ const groups = {
     await ready(p);
     await settle(p, 1200);
     const slugs = await p.evaluate(() => [...document.querySelectorAll("details.story")].map((d) => d.id));
+    check("eight holograms", slugs.length === 8, slugs);
+    check("one level of text only", (await p.locator("text=/^(Simple|Technical)$/").count()) === 0);
     const box = (id) => p.evaluate((i) => { const r = window.__room.rectOfItem(i); return r && [r.left, r.top, r.right, r.bottom]; }, id);
     const memory = () => p.evaluate(() => ({ ...window.__room.info().memory, live: window.__room.holo.live() }));
     const before = await memory();
@@ -173,11 +214,6 @@ const groups = {
       const step = () => p.getAttribute(".holo", "data-step");
       await p.evaluate(() => window.__room.holo.seek(2, 0.3));
       const third = await step();
-      const words = await p.textContent(".holo .say p");
-      await p.click(".level button:last-child");
-      const at = await p.evaluate(() => window.__room.holo.progress());
-      check(`${id}: Technical keeps the place`, (await step()) === third && at >= 0.3 && at < 0.6 && (await p.textContent(".holo .say p")) !== words, at);
-      await p.click(".level button:first-child");
       await p.click('.keys button[aria-label="Pause"]');
       const held = await p.evaluate(() => window.__room.holo.progress());
       await p.waitForTimeout(400);
@@ -212,10 +248,11 @@ const groups = {
       await p.waitForFunction(() => window.__room.state().mode === "free" && !window.__room.holo.live(), null, { timeout: 5000 });
     };
     for (const id of slugs) await visit(id);
+    // some of the room is drawn, and so uploaded, for the first time on the way; a hologram has far more parts than 12
     const once = await memory();
     for (const id of slugs) await visit(id);
     const twice = await memory();
-    check("closing frees the memory", once.live === 0 && twice.geometries === once.geometries && twice.textures === once.textures && once.geometries <= before.geometries + 2, { before, once, twice });
+    check("closing frees the memory", once.live === 0 && twice.geometries === once.geometries && twice.textures === once.textures && once.geometries <= before.geometries + 12, { before, once, twice });
 
     await p.goto(`${BASE}/?debug#${slugs[0]}`);
     await p.reload();
@@ -233,10 +270,7 @@ const groups = {
     const a = await picture();
     await still.waitForTimeout(600);
     const b = await picture();
-    await still.click('.keys button[aria-label="Next step"]');
-    await still.waitForTimeout(200);
-    const c = await picture();
-    check("reduced motion: a still picture per step", a[3] === b[3] && a[0] === a[1] && c[0] === c[1] && c[0] !== a[0] && !(await still.locator('.keys button[aria-label="Pause"]').count()), [a, b, c]);
+    check("reduced motion: plays by itself, with Pause", b[2] > a[2] && b[3] > a[3] && a[0] === a[1] && (await still.locator('.keys button[aria-label="Pause"]').count()) === 1, [a, b]);
     await close(still);
 
     const text = await open(`/#${slugs[0]}`, { init: () => localStorage.setItem("view", "text") });
@@ -326,7 +360,7 @@ const groups = {
     await settle(p);
     // the lamp and the flags switch in place
     const names = (await p.locator(".things button:not([data-flag])").allTextContents()).filter((n) => n !== "Bench lamp");
-    check("a button for every item", names.length === 19, names.length);
+    check("a button for every item", names.length === 26, names.length);
     if (!(await pose(p))) console.log("skip  exact camera return (no window.__room)");
     const methods = {
       "Back button": () => back(p).click(),
@@ -550,7 +584,7 @@ const groups = {
     await close(p);
 
     // a slow room says so, and stops saying so
-    p = await open("/", { route: "**/scene/room.glb", delay: 2500 });
+    p = await open("/", { route: "**/scene/room.*", delay: 2500 });
     await settle(p, 1600);
     const slow = await p.locator(".loading").isVisible();
     await ready(p);
@@ -560,7 +594,7 @@ const groups = {
     // fallbacks: the projects must stay readable
     for (const [name, opts] of [
       ["no WebGL2", { init: "const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return t==='webgl2'?null:g.call(this,t,...a)}" }],
-      ["room.glb 404", { route: "**/scene/room.glb" }],
+      ["room file 404", { route: "**/scene/room.*" }],
       ["no JavaScript", { javaScriptEnabled: false }],
     ]) {
       p = await open("/#projects", opts);
@@ -576,6 +610,8 @@ const groups = {
           return { height: poster.height, below: document.querySelector("#arrival").getBoundingClientRect().top + scrollY >= poster.bottom + scrollY - 1 };
         });
         check("no WebGL2: the picture sits above the text", order.height > 100 && order.below, order);
+        const spots = await p.evaluate(() => [...document.querySelectorAll(".poster a")].filter((a) => a.checkVisibility()).map((a) => { const r = a.getBoundingClientRect(); return { id: a.hash.slice(1), name: a.ariaLabel, w: r.width, h: r.height }; }));
+        check("no WebGL2: the things in the picture are links", spots.filter((x) => x.id.startsWith("holo-")).length === 8 && spots.every((x) => x.name && x.w >= 24 && x.h >= 24), spots);
         check("no WebGL2: no 3D button, no errors", (await p.locator(".to3d:visible").count()) === 0 && !p.errors.length, p.errors);
       }
       await close(p);
