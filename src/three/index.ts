@@ -11,10 +11,13 @@ import {
   WebGLRenderer,
 } from "three";
 import { flagById } from "../state/flags";
+import { openStory, progress, seek, tick } from "../state/holo";
 import { itemById } from "../state/items";
 import { getState, setState, subscribe } from "../state/store";
 import { type Controller, createController } from "./camera";
-import { createProps, findThings, type Thing } from "./interact";
+import { createShelf } from "./holo/shelf";
+import { createStage } from "./holo/stage";
+import { createProps, findThings, isHolo, type Thing } from "./interact";
 import { loadRoom, type Room } from "./load";
 import { clamp, dockable, isDrag } from "./math";
 import { createNewsScreen } from "./news";
@@ -239,8 +242,11 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     controller = cam;
     const newsThing = things.get("news");
     const newsNode = room.nodes.get("screen_news");
-    const news = newsNode && createNewsScreen(newsNode, { invalidate, reduced });
+    const news = newsNode && createNewsScreen(newsNode, { invalidate, reduced, uDim: room.uDim });
     if (news) cleanups.push(news.dispose);
+    const shelf = createShelf(things, scene, room.uDim);
+    const stage = createStage(things, scene, renderer, camera, room.uDim, invalidate);
+    cleanups.push(shelf.dispose, stage.dispose);
 
     let width = 1;
     let height = 1;
@@ -349,6 +355,9 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     const tap = (x: number, y: number, touch: boolean) => {
       const id = pick(x, y, touch);
       const focus = getState().focus;
+      // inside a hologram only the other objects on the shelf can be clicked, not the room behind it
+      const inside = !!focus && isHolo(focus) && !beside(focus, x, y);
+      if (inside && !(id && isHolo(id))) return;
       if (id && id !== focus) options.onActivate(id);
       else if (focus && (!id || beside(focus, x, y))) options.onExit();
     };
@@ -370,6 +379,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       return true;
     };
 
+    let standing = false;
     draw = (dt, t, forced) => {
       if (sizeDirty) measure();
       const state = getState();
@@ -394,8 +404,17 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       copyShot(shown, cam.shot);
       const prop = props.update(state, dt, camera, reduced.matches, !touched && !reduced.matches);
 
+      // the hologram's clock runs only while its scene stands in front of the visitor
+      openStory(state.focus && isHolo(state.focus) ? state.focus : null, reduced.matches);
+      // the clock first, then the picture: the words and the scene change in the same frame
+      const telling = standing && cam.mode === "focused" && getState().holoPlaying;
+      if (telling) tick(dt);
+      const holo = stage.update(getState(), dt, reduced.matches, height, dpr);
+      standing = holo.ready;
+      const life = shelf.update(state, dt, camera, reduced.matches, mouse && { x: ((mouse.x - offset.x) / width) * 2 - 1, y: 1 - ((mouse.y - offset.y) / height) * 2 }, stage.lit);
+
       let ticking = false;
-      if (news && newsThing && state.openProject === null) {
+      if (news && newsThing && state.openProject === null && !(state.focus && isHolo(state.focus))) {
         const depth = -at.copy(newsThing.face.p).applyMatrix4(camera.matrixWorldInverse).z;
         const x = at.applyMatrix4(camera.projectionMatrix).x;
         if (depth > camera.near && Math.abs(x) < 1.6) {
@@ -405,8 +424,8 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
 
       if (changed || prop.moving || pointers.size) moveAt = t;
       const before = active;
-      active = flying || prop.moving || held.size > 0 || t - moveAt < 200;
-      ambient = prop.ambient || ticking;
+      active = flying || prop.moving || holo.moving || telling || held.size > 0 || t - moveAt < 200;
+      ambient = prop.ambient || ticking || life.alive;
       const resized = resize(active ? motionDpr : restDpr);
 
       const item = cam.mode === "focused" ? itemById(cam.focus) : undefined;
@@ -415,7 +434,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       if (rect) dock.dock(el, rect, !dockable(item!.screen!, rect.width));
       else dock.clear();
 
-      if (forced || resized || changed || prop.changed || ticking) {
+      if (forced || resized || changed || prop.changed || ticking || life.changed || holo.moving || telling) {
         renderer.render(scene, camera);
         frames++;
       }
@@ -512,7 +531,8 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
           if (!press.moved) return;
           // grabbing the room: the angle under the finger follows the finger
           const k = (camera.fov * Math.PI) / 180 / height;
-          cam.look(dx * k, dy * k);
+          if (getState().focus && isHolo(getState().focus!)) stage.drag(dx, dy);
+          else cam.look(dx * k, dy * k);
           const seconds = Math.max(0.008, (e.timeStamp - press.t) / 1000);
           press.t = e.timeStamp;
           velocity[0] += ((dx * k) / seconds - velocity[0]) * 0.5;
@@ -532,8 +552,9 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       }
       const was = press;
       press = null;
+      stage.release();
       if (e.type === "pointerup" && was && !was.moved && !pinched) tap(e.clientX, e.clientY, was.touch);
-      else if (was?.moved && !pinched && !reduced.matches && e.timeStamp - was.t < 80) cam.fling(velocity[0], velocity[1]);
+      else if (was?.moved && !pinched && !reduced.matches && !getState().focus && e.timeStamp - was.t < 80) cam.fling(velocity[0], velocity[1]);
       invalidate();
     };
     canvas.addEventListener("pointerup", release, { signal });
@@ -573,7 +594,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
         if (e.ctrlKey || e.metaKey) return; // the browser's own zoom
         // the room, what floats over it, and a docked screen where it has nothing to scroll
         const el = e.target as Element;
-        if (el !== canvas && !el.closest(".caption, .controls, .back") && (!el.closest("[data-docked]") || scrolls(el))) return;
+        if (el !== canvas && !el.closest(".caption, .controls, .back, .holo") && (!el.closest("[data-docked]") || scrolls(el))) return;
         e.preventDefault();
         if (skip()) return;
         const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1);
@@ -653,6 +674,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
           cam.begin(name === "start");
           invalidate();
         },
+        holo: { shown: stage.shown, progress, seek, live: () => stage.live },
         state: () => ({ mode: cam.mode, focus: cam.focus, ...cam.free, p: cam.free.p.toArray(), shot: cam.shot.p.toArray() }),
       };
     }
@@ -679,6 +701,8 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     }, 350);
     cleanups.push(() => clearTimeout(timer));
     invalidate();
+
+    void stage.prepare();
 
     // phones keep the small textures: less to download and to hold in memory
     const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;

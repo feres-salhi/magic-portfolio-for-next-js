@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { achievements, CV, education, person, profileText, skills } from "@/content/profile";
-import { projects } from "@/content/projects";
+import { bySlug, projects, workHref } from "@/content/projects";
+import { stories } from "@/content/holograms";
 import { diagrams } from "@/content/diagrams";
 import { Achievements, contacts, Education, Experience, Shelf } from "@/ui/blocks";
 import { CopyEmail } from "@/ui/CopyEmail";
@@ -105,6 +106,29 @@ export default function Home() {
         <Section id="projects" title="Projects">
           <p>Each one has its code, what was measured and where it falls short.</p>
           <Desktop />
+        </Section>
+
+        <Section id="holograms" title="How the projects work">
+          <p>The same stories the holograms in the 3D room tell, step by step.</p>
+          {stories.map((s) => (
+            <details key={s.slug} id={`holo-${s.slug}`} className="story">
+              <summary>{bySlug(s.slug)!.title}</summary>
+              <ol>
+                {s.steps.map((step) => (
+                  <li key={step.id}>
+                    <h3>{step.title}</h3>
+                    <p>{step.simple}</p>
+                    <p className="tech">
+                      <strong>Technical:</strong> {step.technical}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+              <p>
+                <a href={workHref(s.slug)}>Read the full project</a>
+              </p>
+            </details>
+          ))}
         </Section>
 
         <Section id="skills" title="Skills">

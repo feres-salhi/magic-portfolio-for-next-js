@@ -148,6 +148,7 @@ button:hover { border-color: var(--paper); }
 .tag[data-ring] { outline: 2px solid var(--paper); outline-offset: 3px; border-radius: 4px; box-shadow: 0 0 0 8px rgb(16 26 46 / 0.7); }
 .tag span { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; white-space: nowrap; padding: 3px 10px; background: var(--graphite); border: 1px solid var(--slate); border-radius: 2px; font-size: 14px; font-weight: 700; }
 .tag[data-low] span { bottom: auto; top: calc(100% + 10px); }
+.tag[data-under] span { bottom: -26px; top: auto; }
 .controls button { grid-auto-flow: column; gap: 6px; }
 .controls .word, .newsPause .word { font-size: 14px; }
 .newsPause svg { display: none; }
@@ -157,6 +158,51 @@ button:hover { border-color: var(--paper); }
 @media (max-width: 599px) {
   .controls .word { display: none; }
 }
+/* ---------- the words beside a hologram ----------
+   The widths are those of holoPanel in three/math.ts: the camera keeps exactly this space free. */
+.holo { position: fixed; z-index: 4; left: max(24px, var(--safe-l)); top: calc(var(--bar) + 68px); bottom: max(16px, var(--safe-b)); width: clamp(230px, 25vw, 360px); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; pointer-events: none; animation: holo-in 0.5s 0.9s backwards; }
+@keyframes holo-in { from { opacity: 0; } }
+.holo > * { pointer-events: auto; }
+.holo .say { min-height: 226px; display: flex; flex-direction: column; text-shadow: 0 0 12px #05080f, 0 1px 3px #05080f; color: #f2f6fb; }
+.holo h2 { font-size: clamp(22px, 2.1vw, 30px); }
+.holo .say p { margin-top: 10px; font-size: clamp(16px, 1.3vw, 19px); line-height: 1.5; }
+.holo > a { min-height: 32px; padding-block: 4px; text-shadow: 0 0 10px #05080f; }
+.dots { display: flex; width: 100%; max-width: 300px; }
+.dots li { flex: 1; }
+.dots button { display: block; width: 100%; min-height: 28px; padding: 0 2px; background: none; border: 0; }
+.dots button::before { content: ""; display: block; height: 4px; border-radius: 2px; background: rgb(223 228 234 / 0.32); }
+.dots button:hover::before { background: rgb(223 228 234 / 0.6); }
+.dots button[data-done]::before { background: rgb(223 228 234 / 0.75); }
+.dots button[aria-current]::before { height: 8px; background: linear-gradient(90deg, var(--signal) calc(var(--p, 0) * 100%), rgb(223 228 234 / 0.4) 0); }
+.keys { display: flex; flex-wrap: wrap; gap: 6px; }
+.keys button { display: grid; place-items: center; min-width: 44px; min-height: 40px; padding: 4px 8px; background: var(--graphite); }
+.keys svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.level { display: flex; }
+.level button { font-size: 14px; padding-inline: 10px; }
+.level button:first-child { border-radius: 4px 0 0 4px; }
+.level button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+.level button[aria-pressed="true"] { background: var(--paper); border-color: var(--paper); color: var(--graphite); }
+@media (min-aspect-ratio: 4/5) and (max-height: 640px) {
+  .holo { gap: 8px; top: calc(var(--bar) + 56px); width: clamp(230px, 34vw, 360px); }
+  .holo .say { min-height: 0; }
+  .holo h2 { font-size: 18px; }
+  .holo .say p { margin-top: 4px; font-size: 14px; line-height: 1.4; }
+  .keys button { min-width: 38px; min-height: 36px; padding-inline: 6px; }
+}
+@media (max-aspect-ratio: 4/5) {
+  .holo { left: max(12px, var(--safe-l)); right: max(12px, var(--safe-r)); top: auto; bottom: max(8px, var(--safe-b)); width: auto; height: calc(clamp(250px, 36dvh, 330px) - 12px); justify-content: flex-end; gap: 6px; }
+  .holo .say { flex: 1; min-height: 0; }
+  .holo h2 { font-size: 20px; }
+  .holo .say p { margin-top: 4px; font-size: clamp(15px, 2.2vw, 20px); line-height: 1.42; }
+  .dots { max-width: none; }
+  .keys button { min-height: 44px; }
+}
+.story { border-top: 1px solid var(--slate); padding: 10px 0; }
+.story summary { min-height: 44px; display: list-item; padding-block: 8px; font-weight: 700; cursor: pointer; }
+.story ol { list-style: decimal; padding-left: 24px; }
+.story li { margin-top: 16px; }
+.story .tech { margin-top: 4px; font-size: 14px; color: #b4bdc9; }
+
 /* over the desk, never over the monitor or the news screen */
 .hint, .loading { position: fixed; z-index: 4; left: max(8px, var(--safe-l)); bottom: max(8px, var(--safe-b)); pointer-events: none; opacity: 1; transition: opacity 0.4s; }
 /* only when the room takes a while */

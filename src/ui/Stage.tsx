@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { getState, setState, useWorkspace } from "@/state/store";
 import { Hud } from "./Hud";
-import { enter, exitFocus, sync, three, type ThreeModule } from "./nav";
+import { enter, exitFocus, sync, three, type ThreeModule, unfold } from "./nav";
 import { ProjectDialog } from "./ProjectDialog";
 import { watchDocking } from "./dock";
 import { flagById } from "@/state/flags";
@@ -51,7 +51,10 @@ export function Stage() {
     history.scrollRestoration = mode === "3d" ? "manual" : "auto";
     // the two views share the address: keep the place, not the pixel
     if (mode === "3d") scrollTo({ top: 0, behavior: "instant" });
-    else if (switched && focus) document.getElementById(focus)?.scrollIntoView({ behavior: "instant" });
+    else if (focus) {
+      const el = unfold(focus);
+      if (switched) el?.scrollIntoView({ behavior: "instant" });
+    }
     if (mode !== "3d" || !canvas.current) return;
     const el = canvas.current;
     let dispose: (() => void) | undefined;

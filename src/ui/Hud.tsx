@@ -3,6 +3,7 @@
 /* Everything drawn over the room: Back, the caption, the small controls, the label over an item, and the
    list of room items for keyboard and screen reader users. */
 import { useEffect, useRef, useState } from "react";
+import { storyOf } from "@/content/holograms";
 import { achievements } from "@/content/profile";
 import { bySlug, workHref } from "@/content/projects";
 import { flagById, FLAGS } from "@/state/flags";
@@ -10,6 +11,7 @@ import { itemById, ITEMS, LAMP } from "@/state/items";
 import { getState, setState, subscribe, useWorkspace } from "@/state/store";
 import { Flags, Hint, SoundButton, useSound } from "./Extras";
 import { capture } from "./game";
+import { HoloPanel } from "./HoloPanel";
 import { enter, exitFocus, openProject, restoring, returnFocus, three } from "./nav";
 import { NewsPause } from "./News";
 
@@ -92,7 +94,8 @@ function Tag({ keyboard }: { keyboard: React.RefObject<string | null> }) {
       el.style.height = `${h}px`;
       el.toggleAttribute("data-ring", keyboard.current === hovered);
       el.toggleAttribute("data-low", rect.y < 110);
-      el.firstElementChild!.textContent = label(hovered!) ?? "";
+      el.firstElementChild!.textContent = itemById(hovered)?.tag ?? label(hovered!) ?? "";
+      el.toggleAttribute("data-under", !!storyOf(hovered));
     };
     const off = subscribe(place);
     const frames = three.current?.onFrame(place);
@@ -166,7 +169,7 @@ export function Hud() {
 
   // items with a screen take focus when it docks (dock.ts); the others when the camera arrives
   useEffect(() => {
-    if (ready && focus && camera === "focused" && !itemById(focus)?.screen) backButton.current?.focus({ preventScroll: true });
+    if (ready && focus && camera === "focused" && !itemById(focus)?.screen && !storyOf(focus)) backButton.current?.focus({ preventScroll: true });
     if (focus === "hardware" && !lit) {
       setLit(true);
       setState({ lampOn: true });
@@ -202,6 +205,7 @@ export function Hud() {
           <Tag keyboard={keyboard} />
         </>
       )}
+      {ready && storyOf(focus) && <HoloPanel key={focus} story={storyOf(focus)!} />}
       {focus && CAPTIONED.test(focus) && (
         <div className="caption">
           <Caption id={focus} />

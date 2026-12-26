@@ -17,6 +17,10 @@ export interface WorkspaceState {
   flags: readonly string[];
   /** the visitor stopped the moving news text */
   newsPaused: boolean;
+  /** the step the hologram is showing; written by holo.ts only */
+  holoStep: number;
+  holoPlaying: boolean;
+  holoLevel: "simple" | "technical";
 }
 
 const initial: WorkspaceState = {
@@ -29,6 +33,9 @@ const initial: WorkspaceState = {
   lampOn: false,
   flags: [],
   newsPaused: false,
+  holoStep: 0,
+  holoPlaying: true,
+  holoLevel: "simple",
 };
 
 let state = initial;

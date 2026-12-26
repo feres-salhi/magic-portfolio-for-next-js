@@ -45,6 +45,26 @@ export function fitFace(w: number, h: number, vw: number, vh: number, maxDistanc
   return { distance, fov, drop: ((CAPTION - top) / 2) * perPixel };
 }
 
+/** The hologram's text: a column on the left, or a strip below on an upright phone. The same numbers are in globals.css. */
+export const holoPanel = (vw: number, vh: number) =>
+  vw / vh < 0.8 ? { left: 0, bottom: clamp(vh * 0.36, 250, 330) } : { left: clamp(vw * (vh <= 640 ? 0.34 : 0.25), 230, 360) + 24, bottom: 8 };
+
+/** fitFace for a hologram: centred in the window, moved to the right only as far as the text needs. */
+export function fitHolo(w: number, h: number, vw: number, vh: number, maxDistance: number, fov = 35) {
+  const { left, bottom } = holoPanel(vw, vh);
+  const margin = vw < 600 ? 6 : 16;
+  const top = HEADER + (left ? 0 : BACK);
+  const span = Math.max(w / Math.max(1, vw - left - 2 * margin), h / Math.max(1, vh - top - bottom - 2 * margin)) * vh;
+  let distance = span / (2 * Math.tan((fov * DEG) / 2));
+  if (distance > maxDistance) {
+    distance = maxDistance;
+    fov = Math.min(80, (2 * Math.atan(span / (2 * distance))) / DEG);
+  }
+  const perPixel = span / vh;
+  const shift = left ? Math.max(0, left + margin + w / 2 / perPixel - vw / 2) : 0;
+  return { distance, fov, drop: ((bottom - top) / 2) * perPixel, side: -shift * perPixel };
+}
+
 export const ROOM = { min: [-2.55, 0.05, -1.55], max: [2.55, 2.75, 2.55] } as const;
 
 /** How far one can go from `p` along the unit vector `n` before leaving the room. */

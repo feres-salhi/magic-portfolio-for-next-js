@@ -13,7 +13,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { Anchors } from "./camera";
-import { bakedMaterial } from "./material";
+import { bakedMaterial, dimmable } from "./material";
 
 const ROOT = "/scene/";
 
@@ -24,6 +24,8 @@ export interface Room {
   nodes: Map<string, Object3D>;
   hits: Object3D[];
   uLamp: IUniform<number>;
+  /** 1 the room as baked, lower while a hologram is on */
+  uDim: IUniform<number>;
   /** Swaps the printed artwork for its 4096 px version; `still` resolves when an upload cannot be noticed. */
   sharpen(still: () => Promise<void>): Promise<void>;
   dispose(): void;
@@ -66,6 +68,7 @@ export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Pr
   black.needsUpdate = true;
   textures.push(black);
   const uLamp = { value: 0 };
+  const uDim = { value: 1 };
   const atlases = new Map<string, ShaderMaterial>();
   const [gltf] = await Promise.all([
     loader.parseAsync(glb, ROOT),
@@ -76,7 +79,7 @@ export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Pr
       ]);
       textures.push(base);
       if (lamp !== black) textures.push(lamp);
-      atlases.set(name, bakedMaterial(base, lamp, scale, uLamp));
+      atlases.set(name, bakedMaterial(base, lamp, scale, uLamp, uDim));
     }),
   ]);
 
@@ -123,7 +126,7 @@ export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Pr
         side: old.side,
       });
       materials.add(flat);
-      mesh.material = flat;
+      mesh.material = dimmable(flat, uDim);
     }
   }
 
@@ -156,5 +159,5 @@ export async function loadRoom(renderer: WebGLRenderer, signal: AbortSignal): Pr
       (old.image as ImageBitmap).close();
     }
   };
-  return { scene: gltf.scene, anchors, nodes, hits, uLamp, sharpen, dispose };
+  return { scene: gltf.scene, anchors, nodes, hits, uLamp, uDim, sharpen, dispose };
 }

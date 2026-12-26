@@ -1,6 +1,7 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from "three";
 import { age, getNews, isLive, type NewsItem, startNews, subscribeNews, wrap } from "../state/news";
 import { getState, subscribe } from "../state/store";
+import { dimmable } from "./material";
 
 const MIDNIGHT = "#101a2e";
 const PAPER = "#dfe4ea";
@@ -46,14 +47,14 @@ function font(ctx: CanvasRenderingContext2D, weight: number, size: number, famil
  */
 export function createNewsScreen(
   node: Object3D,
-  { invalidate, reduced }: { invalidate: () => void; reduced: boolean | { readonly matches: boolean } },
+  { invalidate, reduced, uDim }: { invalidate: () => void; reduced: boolean | { readonly matches: boolean }; uDim: { value: number } },
 ) {
   const { w = 0.66, h = 0.46 } = node.userData as { w?: number; h?: number };
   const still = () => (typeof reduced === "boolean" ? reduced : reduced.matches);
   const geometry = new PlaneGeometry(w, 1);
 
   const plane = () => {
-    const material = new MeshBasicMaterial({ map: texture(), toneMapped: false, transparent: true, depthWrite: false });
+    const material = dimmable(new MeshBasicMaterial({ map: texture(), toneMapped: false, transparent: true, depthWrite: false }), uDim);
     const mesh = new Mesh(geometry, material);
     mesh.name = "news-live"; // poster.cjs hides these
     mesh.position.z = 0.002;

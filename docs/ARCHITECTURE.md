@@ -24,11 +24,24 @@ States: `intro`, `free`, `travelling`, `focused`.
 |---|---|
 | `focus`, URL hash, browser history | `src/ui/nav.ts` only |
 | `camera`, `hovered` | `src/three` (keyboard focus in `Hud.tsx` also sets `hovered`) |
-| `lampOn`, `newsPaused`, `flags`, `openProject` | the interface |
+| `holoStep`, `holoPlaying` | `src/state/holo.ts` only |
+| `holoLevel`, `lampOn`, `newsPaused`, `flags`, `openProject` | the interface |
 
 Entering an item from the room adds one history entry; going from item to item replaces it. So the browser Back button always leads to the room. Values that change every frame never enter React: the label over an item is moved directly.
 
 `src/state/items.ts` lists everything that can be opened: id (also the URL hash), node name in the model, label.
+
+## Holograms (`src/three/holo`)
+
+Each project object on the shelf (`holo-<slug>`) is an ordinary item: camera, exits, history and hash work as for every other item.
+
+- **Words**: `src/content/holograms.ts` holds every step with both explanations. The text view prints the same data.
+- **Clock**: `src/state/holo.ts` is the only timer. `index.ts` advances it, then draws the scene from it; React writes the paragraph before the same frame is painted.
+- **Scene**: `scenes/<slug>.ts` returns `update(cue)`, which places everything from the cue alone. So any moment can be shown: previous, next, pause, still pictures and tests need no extra code. It loads when the object is hovered or opened, and is thrown away after closing.
+- **Figures and looks**: `kit.ts`. **Projector** (build, fold, cone, particles, dimming): `stage.ts`.
+- **Objects on the shelf**: `baits/<slug>.ts` moves one object, `toy.ts` lights it like the baked room, `shelf.ts` gives them turns.
+
+To add a project: a story, a scene (listed in `stage.ts`) and a bait (listed in `shelf.ts`). The stand and the node `holo_<slug>` come from `build.py`.
 
 ## The room (`pipeline/room`)
 

@@ -30,12 +30,28 @@ export function startSound(ctx: AudioContext): () => void {
     osc.start();
     osc.stop(ctx.currentTime + 0.08);
   };
-  let { focus, lampOn } = getState();
+  /** a hologram opening, closing or taking its next step: one soft tone gliding from a to b */
+  const glide = (a: number, b: number, seconds: number, volume: number) => {
+    const osc = new OscillatorNode(ctx, { frequency: a, type: "sine" });
+    const gain = new GainNode(ctx, { gain: 0.0001 });
+    const t = ctx.currentTime;
+    osc.frequency.exponentialRampToValueAtTime(b, t + seconds);
+    gain.gain.exponentialRampToValueAtTime(volume, t + seconds * 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    osc.connect(gain).connect(master);
+    osc.start();
+    osc.stop(t + seconds + 0.02);
+  };
+  const isHolo = (id: string | null) => !!id?.startsWith("holo-");
+  let { focus, lampOn, holoStep } = getState();
   const off = subscribe(() => {
     const now = getState();
     if (now.focus !== focus) click(now.focus ? 520 : 390);
     if (now.lampOn !== lampOn) click(700);
-    ({ focus, lampOn } = now);
+    if (now.focus !== focus && isHolo(now.focus)) glide(180, 540, 1.2, 0.035);
+    else if (now.focus !== focus && isHolo(focus)) glide(480, 170, 0.6, 0.03);
+    else if (now.holoStep !== holoStep && isHolo(now.focus)) glide(620, 700, 0.3, 0.018);
+    ({ focus, lampOn, holoStep } = now);
   });
   const hidden = () => void (document.hidden ? ctx.suspend() : ctx.resume());
   document.addEventListener("visibilitychange", hidden);

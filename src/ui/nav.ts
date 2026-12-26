@@ -18,8 +18,8 @@ export interface ThreeModule {
 }
 export const three: { current: ThreeModule | null } = { current: null };
 
-/** Names for the terminal's `go`; single books and awards are reached through their group. */
-export const SECTIONS = ITEMS.map((i) => i.id).filter((id) => !/^(book|award)-/.test(id));
+/** Names for the terminal's `go`; single books, awards and holograms are left out. */
+export const SECTIONS = ITEMS.map((i) => i.id).filter((id) => !/^(book|award|holo)-/.test(id));
 
 export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -35,7 +35,7 @@ function remember() {
   const el = document.activeElement as HTMLElement | null;
   if (!el || el === document.body) back = null;
   // controls that disappear with the view cannot take focus back
-  else if (!el.closest("[data-screen], .caption, .back")) {
+  else if (!el.closest("[data-screen], .caption, .back, .holo")) {
     back = el.closest("#tour") ? (document.querySelector<HTMLElement>(".menu:not([hidden])") ?? el) : el;
     if (back.classList.contains("menu") && !back.offsetParent) back = el;
   }
@@ -51,10 +51,17 @@ export function returnFocus() {
   restoring = false;
 }
 
-function reveal(id: string) {
+/** The text of an item; the story of a hologram is folded until someone asks for it. */
+export function unfold(id: string) {
   const el = document.getElementById(id);
+  if (el instanceof HTMLDetailsElement) el.open = true;
+  return el;
+}
+
+function reveal(id: string) {
+  const el = unfold(id);
   if (!el) return;
-  (el.querySelector<HTMLElement>("h2") ?? el).focus({ preventScroll: true });
+  (el.querySelector<HTMLElement>("h2, summary") ?? el).focus({ preventScroll: true });
   el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth" });
 }
 

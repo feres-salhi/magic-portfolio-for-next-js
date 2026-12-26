@@ -35,6 +35,8 @@ const MOVABLE = /^(monitor|news|phone|notebook)$|^(book|award)_|^flag_\d$/;
 const CAPTURED = 0x5be39a;
 const PULSE = new Set(["projects", "news", "skills", "contact", "about"]);
 const PAD = 0.05;
+/** the objects on the shelf bring their own life (holo/shelf.ts) */
+export const isHolo = (id: string) => id.startsWith("holo-");
 
 export function findThings(room: Room): Map<string, Thing> {
   const things = new Map<string, Thing>();
@@ -49,9 +51,11 @@ export function findThings(room: Room): Map<string, Thing> {
     const face: Face = {
       p: node.getWorldPosition(new Vector3()),
       q: node.getWorldQuaternion(node.quaternion.clone()),
-      w,
-      h,
+      // the scene and its labels reach further than the node says
+      w: isHolo(item.id) ? 0.88 : w,
+      h: isHolo(item.id) ? 0.9 : h,
       slide: item.node.startsWith("book_") ? 0.15 : 0,
+      holo: isHolo(item.id),
     };
     const hit = room.nodes.get(`hit_${item.node}`) ?? null;
     const quad = facePoints(face);
@@ -100,7 +104,7 @@ function glowPlane(face: Face) {
 export function createProps(room: Room, things: Map<string, Thing>) {
   const disposables: { dispose(): void }[] = [];
 
-  const parts = [...things.values()].map((thing) => {
+  const parts = [...things.values()].filter((t) => !isHolo(t.id)).map((thing) => {
     const normal = new Vector3(0, 0, 1).applyQuaternion(thing.face.q);
     const glow = glowPlane(thing.face);
     // placed in world space just in front of the face; it follows the lift by hand

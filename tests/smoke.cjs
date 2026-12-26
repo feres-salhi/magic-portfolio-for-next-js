@@ -92,8 +92,8 @@ const exits = async (part) => {
       await p.mouse.click(...at);
     },
   };
-  const ids = await p.evaluate(() => [...document.querySelectorAll('main [id]')].map((e) => e.id).filter((id) => window.__room.rectOfItem(id) || /^(book|award)-/.test(id)));
-  const all = [...new Set([...SECTIONS, ...ids.filter((i) => /^(book|award)-/.test(i))])];
+  const ids = await p.evaluate(() => [...document.querySelectorAll('main [id]')].map((e) => e.id).filter((id) => window.__room.rectOfItem(id) || /^(book|award|holo)-/.test(id)));
+  const all = [...new Set([...SECTIONS, ...ids.filter((i) => /^(book|award|holo)-/.test(i))])];
   const mine = all.filter((_, i) => i % 3 === part);
   const wrong = [];
   const noEmpty = [];
@@ -111,7 +111,7 @@ const exits = async (part) => {
       }
       else if (!same(from, await pose(p))) wrong.push(`${id}: ${name} came back to another view`);
     }
-  check(`${mine.length} of ${all.length} items x ${Object.keys(ways).length} exits return to the exact view`, all.length === 18 && !wrong.length, { n: all.length, wrong });
+  check(`${mine.length} of ${all.length} items x ${Object.keys(ways).length} exits return to the exact view`, all.length === 19 && !wrong.length, { n: all.length, wrong });
   if (noEmpty.length) console.log(`note  no empty spot beside: ${noEmpty.join(", ")} (left with Escape)`);
   check("exits: clean", !p.errors.length, p.errors);
   await close(p);
@@ -122,6 +122,129 @@ const groups = {
   exits1: () => exits(0),
   exits2: () => exits(1),
   exits3: () => exits(2),
+
+  // the hologram: bait, projection, words and scene in step, controls, ways out, memory
+  async holo() {
+    const p = await open("/?debug", { init: () => sessionStorage.setItem("intro", "1") });
+    await ready(p);
+    await settle(p, 1200);
+    const slugs = await p.evaluate(() => [...document.querySelectorAll("details.story")].map((d) => d.id));
+    const box = (id) => p.evaluate((i) => { const r = window.__room.rectOfItem(i); return r && [r.left, r.top, r.right, r.bottom]; }, id);
+    const memory = () => p.evaluate(() => ({ ...window.__room.info().memory, live: window.__room.holo.live() }));
+    const before = await memory();
+    for (const id of slugs) {
+      const r = await box(id);
+      check(`${id} is in the first view`, r && r[0] >= 0 && r[2] <= 1440 && r[1] >= 64 && r[3] <= 900, r);
+      const [x, y] = [(r[0] + r[2]) / 2, r[3] - 25];
+      await p.mouse.move(x, y);
+      await p.waitForTimeout(700);
+      const tag = await p.evaluate(() => { const t = document.querySelector(".tag"); return t.hidden ? "" : t.textContent; });
+      check(`${id} shows its label`, !!tag && !tag.startsWith("Hologram"), tag);
+      const from = await pose(p);
+      await p.mouse.click(x, y);
+      const t = Date.now();
+      await p.waitForFunction(() => window.__room.holo.progress() > 0, null, { timeout: 6000 });
+      check(`${id} stands within 3.5 s`, Date.now() - t < 3500, Date.now() - t);
+      check(`${id} has its own address`, (await hash(p)) === `#${id}`, await hash(p));
+
+      // through the whole loop quickly: jump close to each step's end and let the clock pass it
+      const loop = await p.evaluate(async () => {
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        const shown = () => document.querySelector(".holo").dataset.step;
+        const n = document.querySelectorAll(".dots button").length;
+        const wrong = [];
+        const seen = [];
+        for (let i = 0; i < n; i++) {
+          window.__room.holo.seek(i, 0.96);
+          const old = shown();
+          for (let k = 0; k < 90; k++) {
+            await frame();
+            const [scene, words] = [window.__room.holo.shown(), shown()];
+            const dot = [...document.querySelectorAll(".dots button")].findIndex((b) => b.ariaCurrent === "step");
+            if (scene !== words || dot !== [i, (i + 1) % n].find((x) => x === dot)) wrong.push([i, scene, words, dot]);
+            if (k > 1 && words !== old) break;
+          }
+          seen.push(shown());
+        }
+        return { n, wrong, seen: new Set(seen).size };
+      });
+      check(`${id}: words and scene change in the same frame, ${loop.n} steps and back to the first`, !loop.wrong.length && loop.seen === loop.n, loop);
+
+      const step = () => p.getAttribute(".holo", "data-step");
+      await p.evaluate(() => window.__room.holo.seek(2, 0.3));
+      const third = await step();
+      const words = await p.textContent(".holo .say p");
+      await p.click(".level button:last-child");
+      const at = await p.evaluate(() => window.__room.holo.progress());
+      check(`${id}: Technical keeps the place`, (await step()) === third && at >= 0.3 && at < 0.6 && (await p.textContent(".holo .say p")) !== words, at);
+      await p.click(".level button:first-child");
+      await p.click('.keys button[aria-label="Pause"]');
+      const held = await p.evaluate(() => window.__room.holo.progress());
+      await p.waitForTimeout(400);
+      check(`${id}: pause holds the clock`, held === (await p.evaluate(() => window.__room.holo.progress())));
+      await p.keyboard.press("ArrowRight");
+      const fourth = await step();
+      await p.keyboard.press("ArrowLeft");
+      check(`${id}: arrow keys change the step`, fourth !== third && (await step()) === third, [third, fourth]);
+      await p.evaluate(() => document.activeElement.blur());
+      await p.keyboard.press("Space");
+      check(`${id}: Space plays on`, (await p.locator('.keys button[aria-label="Pause"]').count()) === 1);
+      // a drag turns the scene and must not leave it
+      await p.mouse.move(800, 450);
+      await p.mouse.down();
+      await p.mouse.move(900, 430, { steps: 5 });
+      await p.mouse.up();
+      await p.waitForTimeout(300);
+      check(`${id}: a drag does not leave`, (await hash(p)) === `#${id}`);
+      await p.mouse.click(860, 450);
+      await p.waitForTimeout(300);
+      check(`${id}: a click on the scene does not leave`, (await hash(p)) === `#${id}`);
+      await back(p).click();
+      await p.waitForFunction(() => window.__room.state().mode === "free", null, { timeout: 4000 });
+      await p.waitForTimeout(150);
+      check(`${id}: back to the exact view`, same(from, await pose(p)));
+    }
+    await p.mouse.move(20, 880);
+    const visit = async (id) => {
+      await p.evaluate((i) => { location.hash = i; }, id);
+      await p.waitForFunction(() => window.__room.holo.progress() > 0, null, { timeout: 6000 });
+      await p.keyboard.press("Escape");
+      await p.waitForFunction(() => window.__room.state().mode === "free" && !window.__room.holo.live(), null, { timeout: 5000 });
+    };
+    for (const id of slugs) await visit(id);
+    const once = await memory();
+    for (const id of slugs) await visit(id);
+    const twice = await memory();
+    check("closing frees the memory", once.live === 0 && twice.geometries === once.geometries && twice.textures === once.textures && once.geometries <= before.geometries + 2, { before, once, twice });
+
+    await p.goto(`${BASE}/?debug#${slugs[0]}`);
+    await p.reload();
+    await ready(p);
+    await p.waitForFunction(() => window.__room.holo.progress() > 0, null, { timeout: 8000 });
+    check("a direct link opens the hologram", await p.locator(".holo").isVisible());
+    check("holo: clean", !p.errors.length && !p.foreign.length, [...p.errors, ...p.foreign]);
+    await close(p);
+
+    const still = await open(`/?debug#${slugs[0]}`, { reducedMotion: "reduce" });
+    await ready(still);
+    await still.waitForSelector(".holo");
+    await settle(still, 1500);
+    const picture = () => still.evaluate(() => [window.__room.holo.shown(), document.querySelector(".holo").dataset.step, window.__room.holo.progress(), window.__room.frames]);
+    const a = await picture();
+    await still.waitForTimeout(600);
+    const b = await picture();
+    await still.click('.keys button[aria-label="Next step"]');
+    await still.waitForTimeout(200);
+    const c = await picture();
+    check("reduced motion: a still picture per step", a[3] === b[3] && a[0] === a[1] && c[0] === c[1] && c[0] !== a[0] && !(await still.locator('.keys button[aria-label="Pause"]').count()), [a, b, c]);
+    await close(still);
+
+    const text = await open(`/#${slugs[0]}`, { init: () => localStorage.setItem("view", "text") });
+    await settle(text, 800);
+    const story = await text.evaluate((id) => { const d = document.getElementById(id); return { open: d.open, steps: d.querySelectorAll("li").length }; }, slugs[0]);
+    check("text view: the whole story as page text", story.open && story.steps >= 6, story);
+    await close(text);
+  },
 
   async http() {
     const p = await open("/about");
@@ -203,7 +326,7 @@ const groups = {
     await settle(p);
     // the lamp and the flags switch in place
     const names = (await p.locator(".things button:not([data-flag])").allTextContents()).filter((n) => n !== "Bench lamp");
-    check("a button for every item", names.length === 18, names.length);
+    check("a button for every item", names.length === 19, names.length);
     if (!(await pose(p))) console.log("skip  exact camera return (no window.__room)");
     const methods = {
       "Back button": () => back(p).click(),
