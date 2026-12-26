@@ -83,6 +83,8 @@ export interface Moment {
   pitch: number;
   /** 0..1: its hologram is open above it */
   lit: number;
+  /** the same as a switch, without the easing */
+  open: boolean;
 }
 export type Toy = ReturnType<typeof createToy>;
 /** Builds the object around (0, 0, 0) on its stand, at most 0.2 m wide and tall, and returns what moves it. */

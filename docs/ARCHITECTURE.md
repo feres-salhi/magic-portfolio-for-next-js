@@ -6,7 +6,7 @@
 2. **Bake the light in Blender Cycles.** At runtime the room is unlit textured geometry: no lights, no shadow maps, no post-processing. This is both the realistic option and the cheap one; the target machine has Intel UHD graphics.
 3. **The room is a place, not a background.** In the 3D view it fills the window, the page does not scroll, and the visitor drives the camera. Nothing covers the room except a slim header, the small controls and, while an item is open, one caption.
 4. **The content is still the DOM.** Every text is server-rendered in `src/app/page.tsx`. The 3D view hides it visually and keeps it for search engines and screen readers; the text view shows it as a normal page.
-5. **Screens are real DOM.** Monitor, laptop, phone, notebook and news list are HTML laid over the object when the camera has arrived head-on. Text stays sharp, links are links, focus works. If the object would be too small to read, the same element grows into a full view.
+5. **Screens are real DOM.** Monitor, laptop, phone, notebook and news list are HTML laid over the object when the camera has arrived head-on. Text stays sharp, links are links, focus works. If the object would be too small to read, the same element grows into a full view. The notebook is an open book: two pages on the desk with the room around it (`BOOK` in `math.ts`), one page on phones. Styles for the main sections start with `.tour > section`, so they never reach a section inside a screen.
 6. **Few dependencies.** `next react react-dom three`, MDX at build time. The camera needs two easing formulas and a quaternion slerp, not a library.
 
 ## Camera (`src/three/camera.ts`, `transition.ts`, `math.ts`)

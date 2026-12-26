@@ -47,4 +47,5 @@ Nothing is shared between them except this: red with a cross is danger, green wi
 
 - Zoom in about 1.4 s, out about 1.1 s, item to item 1.4 to 2 s. Slow at both ends, a gentle arc, no roll.
 - Things move because the visitor did something: a book slides out, the notebook opens, the project window grows out of the monitor. Exceptions, all quiet: the ticker (with a pause button), small lights, lights in the window.
-- Reduced motion: short fades, no ticker.
+- The pages of the notebook turn in 0.7 s around the middle of the book.
+- Reduced motion: short fades, no ticker, pages change without turning.

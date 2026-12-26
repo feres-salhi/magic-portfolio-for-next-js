@@ -155,7 +155,148 @@ const loops = async (part) => {
   );
 };
 
+/**
+ * What a visitor can really read in `root`: every text that is laid out, painted, opaque, not cut away and not covered by
+ * something else. Text that only exists in the page does not count. `lost` lists what should be readable and is not.
+ */
+const readable = (p, root) =>
+  p.evaluate((sel) => {
+    const box = document.querySelector(sel);
+    const got = { chars: 0, lost: [], small: [], text: "" };
+    if (!box) return { ...got, lost: [`no ${sel}`] };
+    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const text = walk.currentNode.data.trim();
+      const el = walk.currentNode.parentElement;
+      if (!text || el.closest("noscript, script, style, .sr, .turn [aria-live], [hidden]")) continue;
+      // other pages of the notebook and other parts that are switched off on purpose
+      let off = false;
+      let opacity = 1;
+      for (let e = el; e; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        if (s.display === "none" && e !== box && box.contains(e)) off = true;
+        opacity *= +s.opacity;
+      }
+      if (off) continue;
+      const name = text.slice(0, 40);
+      if (!el.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true })) { got.lost.push(`hidden: ${name}`); continue; }
+      if (opacity < 0.4) { got.lost.push(`opacity ${opacity.toFixed(2)}: ${name}`); continue; }
+      const range = document.createRange();
+      range.selectNodeContents(walk.currentNode);
+      let rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+      if (!rects.length) { got.lost.push(`no size: ${name}`); continue; }
+      const inView = (r) => r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= -1 && r.right <= innerWidth + 1;
+      if (!rects.every(inView) || !hits(rects[0], el)) {
+        // it may wait below in a list that scrolls; text that cannot be scrolled to is lost
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+        rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
+      }
+      const first = rects[0];
+      if (!inView(first)) got.lost.push(`outside: ${name}`);
+      else if (!hits(first, el)) got.lost.push(`covered: ${name}`);
+      else {
+        got.chars += text.length;
+        got.text += `${text} `;
+        if (parseFloat(getComputedStyle(el).fontSize) < 10.5) got.small.push(name);
+      }
+    }
+    function hits(r, el) {
+      const [x, y] = [r.left + Math.min(r.width / 2, 40), r.top + r.height / 2];
+      // text that lets the mouse through cannot be hit; it is judged by the rest
+      if (getComputedStyle(el).pointerEvents === "none") return true;
+      const top = document.elementFromPoint(x, y);
+      return !!top && (top === el || el.contains(top) || top.contains(el));
+    }
+    for (const e of [box, ...box.querySelectorAll("*")]) if (e.scrollTop) e.scrollTop = 0;
+    return got;
+  }, root);
+
+// every item of the room, opened: its real text is on the screen, in both views; SHOTS gets a picture of each
+const visible = async (width, height) => {
+  const touch = width < 1000;
+  const size = `${width}x${height}`;
+  const p = await open("/?debug", { width, height, hasTouch: touch, isMobile: touch, init: () => sessionStorage.setItem("intro", "1") });
+  await ready(p);
+  await settle(p, 1000);
+  const ids = await p.evaluate(() => [...document.querySelectorAll("main [id]")].map((e) => e.id).filter((id) => /^(book|award|holo)-/.test(id)));
+  // the least one must be able to read, so that an empty paper can never pass
+  const want = { projects: [".monitor", 150], news: [".news", 300], skills: [".terminal", 60], contact: [".phone", 80], about: [".notebook", 60], default: [".caption", 25] };
+  const report = async (name, root, least) => {
+    const r = await readable(p, root);
+    check(`${size} ${name}: ${r.chars} characters readable`, r.chars >= least && !r.lost.length && !r.small.length, { chars: r.chars, lost: r.lost.slice(0, 5), small: r.small.slice(0, 5) });
+    await p.screenshot({ path: `${SHOTS}/visible-${size}-${name.replace(/[^\w-]+/g, "-")}.jpg`, type: "jpeg", quality: 82 });
+    return r;
+  };
+  for (const id of [...SECTIONS, ...ids]) {
+    await p.evaluate((i) => { location.hash = i; }, id);
+    await p.waitForFunction((i) => window.__room.state().focus === i && window.__room.state().mode === "focused", id, { timeout: 6000 }).catch(() => {});
+    if (id.startsWith("holo-")) {
+      await p.waitForFunction(() => window.__room.holo.progress() > 0, null, { timeout: 8000 }).catch(() => {});
+      await p.waitForTimeout(700); // the words fade in
+      const n = await p.locator(".dots button").count();
+      const lost = [];
+      for (let i = 0; i < n; i++) {
+        await p.evaluate((k) => window.__room.holo.seek(k, 0.5), i);
+        await p.waitForTimeout(60);
+        const r = await readable(p, ".holo .say");
+        if (r.chars < 40 || r.lost.length) lost.push([i + 1, r.chars, r.lost]);
+        if (i === 1) await p.screenshot({ path: `${SHOTS}/visible-${size}-${id}.jpg`, type: "jpeg", quality: 82 });
+      }
+      check(`${size} ${id}: the words of all ${n} steps are readable`, n > 3 && !lost.length, lost);
+      continue;
+    }
+    await p.waitForTimeout(700);
+    const [root, least] = want[id] ?? want.default;
+    if (id !== "about") { await report(id, root, least); continue; }
+    let all = "";
+    for (let k = 1; k < 9; k++) {
+      all += (await report(`notebook ${k}`, ".notebook .book", 20)).text;
+      check(`${size} notebook ${k}: Back to room stays visible`, await back(p).isVisible());
+      if (width >= 1200) {
+        const over = await p.evaluate(() => [...document.querySelectorAll(".page[data-current] .ink")].map((e) => e.scrollHeight - e.clientHeight));
+        check(`${size} notebook ${k}: nothing to scroll`, over.every((o) => o <= 0), over);
+      }
+      const next = p.locator(".notebook .turn button").last();
+      if ((await next.getAttribute("aria-disabled")) === "true") break;
+      await next.click();
+      await p.waitForTimeout(900);
+    }
+    const parts = ["Darmstadt, Germany", "I study computer science", "My focus is", "Folivora Solutions", "Hacker Contest", "INSAT", "German (C1)", "@faresaisec", "All projects"].filter((t) => !all.includes(t));
+    check(`${size} notebook: every page was readable once`, !parts.length, parts);
+  }
+  await p.keyboard.press("Escape");
+
+  // the text view: each main section, and nothing styled as one that is not
+  await p.evaluate(() => localStorage.setItem("view", "text"));
+  await p.goto(BASE + "/");
+  await settle(p, 1000);
+  await p.evaluate(() => document.querySelectorAll("details.story").forEach((d) => { d.open = true; }));
+  for (const id of await p.evaluate(() => [...document.querySelectorAll("main > section")].map((e) => e.id))) {
+    const r = await readable(p, `#${id}`);
+    check(`${size} text view, ${id}: ${r.chars} characters readable`, r.chars > 60 && !r.lost.length, { chars: r.chars, lost: r.lost.slice(0, 5) });
+    await p.locator(`#${id}`).screenshot({ path: `${SHOTS}/visible-${size}-text-${id}.jpg`, type: "jpeg", quality: 82 });
+  }
+  const about = await p.evaluate(() => {
+    const r = (s) => document.querySelector(`#about ${s}`).getBoundingClientRect();
+    const [face, words] = [r(".portrait"), r(".me > div")];
+    return {
+      nested: document.querySelectorAll("main section section").length,
+      paper: document.querySelector(".notebook").getClientRects().length,
+      headings: [...document.querySelectorAll("#about :is(h2, h3)")].filter((h) => h.checkVisibility()).length,
+      beside: words.left > face.right && Math.abs(words.top - face.top) < 12,
+      below: words.top > face.bottom && words.top - face.bottom < 40,
+      twice: [...document.querySelectorAll("main > section")].filter((s) => { const h = [...s.querySelectorAll("h2, .menubar span, .who")].filter((e) => e.checkVisibility()).map((e) => e.textContent); return h.length > 1; }).map((s) => s.id),
+    };
+  });
+  check(`${size} text view: About is one clean section`, !about.nested && !about.paper && about.headings === 1 && (width < 600 ? about.below : about.beside) && !about.twice.length, about);
+  check(`${size} visible: clean`, !p.errors.length, p.errors);
+  await close(p);
+};
+
 const groups = {
+  visible1: () => visible(1920, 1080),
+  visible2: () => visible(1440, 900),
+  visible3: () => visible(390, 844),
   loops1: () => loops(0),
   loops2: () => loops(1),
   exits1: () => exits(0),
@@ -507,11 +648,23 @@ const groups = {
     await p.waitForSelector('[data-screen="notebook"][data-docked]');
     await settle(p, 600);
     const title = () => p.locator('[data-screen="notebook"] .turn p').textContent();
-    check("notebook opens on About me", (await title()).startsWith("About me"), await title());
+    check("notebook opens on the portrait and About me", (await title()).startsWith("Portrait and About me"), await title());
+    const room = await p.evaluate(() => { const r = document.querySelector(".notebook").getBoundingClientRect(); return [r.left, innerWidth - r.right, r.width / innerWidth]; });
+    check("the room stays visible beside the book", room[0] > 100 && room[1] > 100 && room[2] > 0.6, room);
     await p.locator('[data-screen="notebook"]').press("ArrowRight");
-    check("arrow keys turn pages", (await title()).startsWith("Work"), await title());
+    check("arrow keys turn pages", (await title()).startsWith("Work and Education"), await title());
+    await p.waitForTimeout(250);
+    const paper = await p.evaluate(() => [...document.querySelectorAll('.page:is([data-role="lift"], [data-role="land"])')].map((e) => getComputedStyle(e).transform));
+    check("the paper really turns", paper.length === 2 && paper.every((t) => t.startsWith("matrix3d")), paper);
     await p.locator('[data-screen="notebook"] .turn button', { hasText: "Next" }).click();
-    check("buttons turn pages", (await title()).startsWith("Education"), await title());
+    check("buttons turn pages", (await title()).startsWith("Languages and @faresaisec"), await title());
+    await settle(p, 900);
+    const edge = async (side) => { const r = await p.locator(`.edge[data-side="${side}"]`).boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + 60); };
+    await edge("left");
+    await settle(p, 900);
+    check("a click on the page edge turns back", (await title()).startsWith("Work and Education"), await title());
+    await edge("right");
+    check("a click on the other edge turns on", (await title()).startsWith("Languages and @faresaisec"), await title());
 
     await p.evaluate(() => (window.__old = document.querySelector("canvas").getContext("webgl2")));
     await p.keyboard.press("Escape");
@@ -770,10 +923,10 @@ const groups = {
     await report("news list", '[data-screen="news"]');
     await header(p, "about");
     await p.waitForSelector('[data-screen="notebook"][data-docked]');
-    for (let i = 0; i < 4; i++) {
-      await settle(p, 500);
-      await report(`notebook page ${i + 1}`, '[data-screen="notebook"]');
-      if (i < 3) await p.locator('[data-screen="notebook"] .turn button', { hasText: "Next" }).click();
+    for (let i = 0; i < 3; i++) {
+      await settle(p, 900);
+      await report(`notebook spread ${i + 1}`, '[data-screen="notebook"]');
+      if (i < 2) await p.locator('[data-screen="notebook"] .turn button', { hasText: "Next" }).click();
     }
     for (const id of ["book-cra-copilot", "award-google-cyber", "board"]) {
       await p.evaluate((id) => {
@@ -928,6 +1081,15 @@ const groups = {
       await settle(p, 1800);
       check(`${id === "contact" ? "pinching out" : "Back to room"} returns to the exact view`, (await hash(p)) === "" && same(home, await pose(p)), await hash(p));
     }
+    await header(p, "about");
+    await p.waitForSelector(".notebook[data-docked]");
+    await settle(p, 1000);
+    const where = () => p.locator(".notebook .turn p").textContent();
+    await swipe(330, 60, 400);
+    const turned = await where();
+    await settle(p, 900);
+    await swipe(60, 330, 400);
+    check("a swipe turns one page, and back again", turned.startsWith("About me, page 2") && (await where()).startsWith("Portrait, page 1"), [turned, await where()]);
     check("touch: clean", !p.errors.length, p.errors);
     await close(p);
   },

@@ -63,7 +63,7 @@ export async function createShelf(things: Map<string, Thing>, into: Scene, uDim:
           pitch = clamp(Math.atan2(camera.position.y + pointer.y * k - toy.at.y - 0.12, 0.5), -0.5, 0.4);
         }
         const mine = !state.focus && (slot * 3) % n === toy.order;
-        toy.move({ t: clock, turn: mine && !reduced ? envelope : 0, s, hover: toy.hover, yaw, pitch, lit: toy.lit });
+        toy.move({ t: clock, turn: mine && !reduced ? envelope : 0, s, hover: toy.hover, yaw, pitch, lit: toy.lit, open: glow > 0 });
       }
       return { alive, changed: changed || alive };
     },

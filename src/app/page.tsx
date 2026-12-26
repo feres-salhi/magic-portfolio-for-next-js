@@ -20,6 +20,7 @@ import { Picture } from "@/ui/Picture";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
+const [hello, focus, rest] = profileText;
 const google = achievements.find((a) => a.id === "google-cyber")!.link!;
 
 const terminalData: Omit<TermData, "sections" | "flags"> = {
@@ -174,10 +175,9 @@ export default function Home() {
           <Achievements />
         </Section>
 
-        {/* the list brings its own heading */}
-        <section id="news" aria-label="News">
+        <Section id="news" title="Security and AI news">
           <News />
-        </section>
+        </Section>
 
         <Section id="board" title="AgentWarden architecture">
           <Diagram diagram={diagrams.agentwarden} label="How AgentWarden works" />
@@ -198,12 +198,32 @@ export default function Home() {
         </Section>
 
         <Section id="about" title="About me">
-          <img className="portrait" src="/images/avatar.jpg" width={480} height={600} loading="lazy" alt="Portrait of Fares Salhi" />
+          <div className="me">
+            <img className="portrait" src="/images/avatar.jpg" width={480} height={600} loading="lazy" alt="Portrait of Fares Salhi" />
+            <div>
+              <p className="lead">{hello}</p>
+              <p>{rest}</p>
+            </div>
+          </div>
+          <dl className="skills">
+            <div>
+              <dt>Focus</dt>
+              <dd>{focus}</dd>
+            </div>
+            <div>
+              <dt>Languages</dt>
+              <dd>{person.languages.join(", ")}</dd>
+            </div>
+            <div>
+              <dt>Links</dt>
+              <dd className="actions">
+                <a href="/about">Full profile on one page</a>
+                <a href="/work">All projects</a>
+                <a href={person.instagram}>@faresaisec on Instagram</a>
+              </dd>
+            </div>
+          </dl>
           <Notebook />
-          <p className="actions">
-            <a href="/about">Full profile on one page</a>
-            <a href="/work">All projects</a>
-          </p>
         </Section>
       </main>
     </>

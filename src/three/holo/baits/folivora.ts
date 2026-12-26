@@ -55,6 +55,8 @@ export const folivora: Bait = (toy) => {
     board,
   );
   sign.position.set(0.08, 0.485, -0.0605);
+  // the sign is no projector: it goes dark with the room, and has left before the hologram stands
+  for (const m of board.children as (typeof sign)[]) m.material.uniforms.uLit = { value: 0 };
 
   const floors = [0, 1, 2, 3].map((i) => {
     const g = toy.group();
@@ -90,14 +92,12 @@ export const folivora: Bait = (toy) => {
     { g: ball(0.0062, 10), at: [0, 0.028, 0], c: 0x241308 },
     { g: pill(0.0022, 0.012), at: [0.006, 0.018, 0.004], rot: [-1, 0, 0], c: 0x241308 },
   ]);
-  return ({ t, turn, s, hover, lit }) => {
+  return ({ t, turn, s, hover, lit, open }) => {
     const awake = Math.max(turn, hover);
     // one floor after the other while it is its turn, otherwise the second floor stays lit
     const at = awake > 0 ? ((hover > 0 ? t : s) / 0.95) % 4 : 1;
     const down = clamp01(lit);
-    // the sign sinks into the desk while the hologram says it all
-    board.position.y = -0.62 * down * down;
-    board.visible = down < 0.97;
+    board.visible = !open;
     floors.forEach(({ g, room, glass }, i) => {
       const near = Math.max(0, 1 - Math.abs(at - i - 0.5) * 1.5);
       room.glow.value = mix(-0.75, 0.9, awake > 0 ? near * awake : i === 1 ? 0.6 : 0.12);

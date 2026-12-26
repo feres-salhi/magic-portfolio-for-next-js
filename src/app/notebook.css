@@ -1,0 +1,102 @@
+/* The open notebook on the desk. Exists only while it is docked in the 3D view; the text view has its own About section. */
+.notebook { display: none; background: none; border: 0; color: #23211c; }
+:root .notebook:is([data-docked], [data-leaving]) { display: block; }
+.notebook .screenIn { display: flex; flex-direction: column; }
+.notebook .book { position: relative; flex: 1; min-height: 0; perspective: 2600px; }
+/* the page scrolls by itself, so it needs its own touch-action or the browser takes the swipe */
+.notebook :is(.book, .page, .ink) { touch-action: pan-y pinch-zoom; }
+.notebook :focus-visible { outline-color: #23211c; }
+
+.page { --f: clamp(14px, 2.3cqh, 21px); position: absolute; inset: 0 0 0 50%; display: none; font-size: var(--f); line-height: 1.5; background: #f1ebdc linear-gradient(90deg, rgb(66 48 24 / 0.34), rgb(66 48 24 / 0.1) 4%, transparent 13%); backface-visibility: hidden; transform-origin: 0 50%; }
+.page[data-side="left"] { inset: 0 50% 0 0; transform-origin: 100% 50%; background-image: linear-gradient(270deg, rgb(66 48 24 / 0.34), rgb(66 48 24 / 0.1) 4%, transparent 13%); }
+.page[data-role] { display: flex; }
+[data-pages="1"] .page { inset: 0; transform-origin: 0 50%; background-image: none; }
+.ink { flex: 1; min-width: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #b9ae93 transparent; padding: 1.9em 2.6em 2.2em; display: flex; flex-direction: column; }
+/* a short page stands in the middle of the paper, a long one starts at the top */
+.ink::before, .ink::after { content: ""; flex: 1 0 0; }
+.ink::after { flex-grow: 1.4; }
+.ink > * + * { margin-top: 0.75em; }
+.page h3 { font-size: 1.65em; }
+.page h3::after { content: ""; display: block; width: 2.2em; height: 4px; margin-top: 0.35em; background: #c9521f; }
+.page h4 { margin: 0; font-size: 1.12em; line-height: 1.25; }
+.page .meta { color: #4a4436; font-size: 0.92em; }
+.page .job + .job { margin-top: 1.2em; }
+.page .job > * + * { margin-top: 0.4em; }
+.page .rows > li { border-color: #c9bfa6; padding: 0.95em 0; }
+.page .rows strong { font-size: 1.12em; }
+.folio { position: absolute; bottom: 0.7em; right: 2.6em; font: 0.8em var(--mono); color: #655c48; }
+.page[data-side="left"] .folio { right: auto; left: 2.6em; }
+
+/* side by side, both headings stand at the same height */
+[data-pages="2"] .page:is([data-page="2"], [data-page="3"]) .ink::before { flex: none; }
+[data-pages="2"] .page:is([data-page="4"], [data-page="5"]) .ink::before { flex: none; height: 13cqh; }
+[data-pages="2"] .page[data-page="3"] .rows { font-size: 1.12em; }
+
+/* the pages with few words use bigger type */
+.page[data-page="0"] .ink { align-items: center; text-align: center; }
+.photo { height: 52cqh; width: auto; border: 0.5em solid #fff; box-shadow: 0 0.2em 0.8em rgb(40 28 12 / 0.35); rotate: -1.4deg; }
+.page .big { font-size: 1.9em; font-weight: 800; font-stretch: 85%; line-height: 1.1; margin-top: 0.7em; }
+.page[data-page="0"] .ink > p + p { margin-top: 0.25em; }
+.page[data-page="1"] .ink { font-size: 1.22em; }
+.page:is([data-page="4"], [data-page="5"]) .ink { font-size: 1.35em; }
+.tongues li, .onward li { border-top: 1px solid #c9bfa6; }
+.tongues li:last-child, .onward li:last-child { border-bottom: 1px solid #c9bfa6; }
+.tongues li { padding: 0.55em 0; font-size: 1.5em; font-weight: 700; font-stretch: 88%; line-height: 1.2; }
+.onward a { display: flex; align-items: center; min-height: 44px; padding: 0.6em 0; font-weight: 700; }
+.onward a::after { content: ""; margin-left: auto; width: 0.55em; height: 0.55em; border: solid #c9521f; border-width: 3px 3px 0 0; rotate: 45deg; }
+
+/* the outer edges turn the page */
+.edge { position: absolute; z-index: 3; top: 0; bottom: 0; width: 1.9em; min-height: 0; padding: 0; border: 0; border-radius: 0; touch-action: pan-y; }
+.edge[data-side="right"] { right: 0; background: linear-gradient(270deg, rgb(66 48 24 / 0.16), transparent); }
+.edge[data-side="left"] { left: 0; background: linear-gradient(90deg, rgb(66 48 24 / 0.16), transparent); }
+.edge::after { content: ""; position: absolute; top: 50%; left: 50%; width: 9px; height: 9px; border: solid #6d6450; border-width: 2px 2px 0 0; translate: -70% -50%; rotate: 45deg; }
+.edge[data-side="left"]::after { translate: -30% -50%; rotate: 225deg; }
+.edge:hover { background-color: rgb(201 82 31 / 0.16); }
+
+/* beside the book on the desk, or as a bar below the paper */
+.turn { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: #e6dec9; border-top: 1px solid #c9bfa6; font-size: 14px; text-align: center; }
+.turn button { border-color: #6d6450; min-height: 44px; }
+.turn button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+:root .notebook[data-docked]:not([data-docked="full"]) { overflow: visible; }
+.notebook[data-docked]:not([data-docked="full"]) {
+  .turn { display: contents; }
+  .turn p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .turn button { position: absolute; top: 50%; translate: 0 -50%; right: calc(100% + 24px); background: var(--graphite); color: var(--paper); border-color: var(--slate); font-weight: 700; }
+  .turn button:last-child { right: auto; left: calc(100% + 24px); }
+  .turn button:focus-visible { outline-color: var(--paper); }
+  .turn button[aria-disabled="true"] { visibility: hidden; }
+}
+:root .notebook:is([data-docked="full"], [data-leaving]) { overflow: hidden; background: #f1ebdc; }
+
+/* phones: larger type, narrow margins */
+[data-pages="1"] .page { --f: clamp(15px, min(4.3cqw, 2.8cqh), 24px); }
+[data-pages="1"] .ink { padding: 1.3em 1.7em 2em; }
+[data-pages="1"] .folio { display: none; }
+[data-pages="1"] .photo { height: 50cqh; }
+[data-pages="1"] .edge { width: 1.4em; }
+
+/* a laptop with a low window: the longest page moves closer together */
+@container (max-height: 640px) {
+  [data-pages="2"] .page[data-page="2"] { line-height: 1.38; }
+  [data-pages="2"] .page[data-page="2"] .ink { padding: 1.1em 2.2em 1.5em; }
+  [data-pages="2"] .page[data-page="3"] .ink { padding-top: 1.1em; }
+  [data-pages="2"] .page[data-page="2"] .job + .job { margin-top: 0.8em; }
+}
+@container (max-height: 400px) {
+  [data-pages="1"] .photo { height: 42cqh; }
+}
+
+/* longhands: the minifier turns a shorthand without a name into `animation: none` */
+/* one sheet turns around the spine: `lift` is the side that leaves, `land` the side that arrives on its back */
+.page:is([data-role="lift"], [data-role="land"], [data-role="off"], [data-role="back"]) { z-index: 2; animation-duration: 0.7s; animation-timing-function: cubic-bezier(0.45, 0.05, 0.35, 1); animation-fill-mode: both; }
+.page[data-role="lift"][data-side="right"] { animation-name: lift-right; }
+.page[data-role="land"][data-side="left"] { animation-name: land-left; }
+.page[data-role="lift"][data-side="left"] { animation-name: lift-left; }
+.page[data-role="land"][data-side="right"] { animation-name: land-right; }
+.page[data-role="off"] { animation-name: off; box-shadow: 0 0 30px rgb(40 28 12 / 0.5); }
+.page[data-role="back"] { animation-name: off; animation-direction: reverse; box-shadow: 0 0 30px rgb(40 28 12 / 0.5); }
+@keyframes lift-right { 50% { filter: brightness(0.82); } to { transform: rotateY(-180deg); } }
+@keyframes land-left { from { transform: rotateY(180deg); } 50% { filter: brightness(0.82); } }
+@keyframes lift-left { 50% { filter: brightness(0.82); } to { transform: rotateY(180deg); } }
+@keyframes land-right { from { transform: rotateY(-180deg); } 50% { filter: brightness(0.82); } }
+@keyframes off { to { transform: rotateY(-100deg); } }

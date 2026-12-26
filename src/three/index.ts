@@ -247,7 +247,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     const hits = all.flatMap((t) => (t.hit ? [t.hit] : []));
     const cam = createController(
       room.anchors,
-      new Map(all.map((t) => [t.id, t.face])),
+      new Map(all.map((t) => [t.id, t.open])),
       hits.map((h) => new Box3().setFromObject(h).expandByScalar(0.05)),
       fade,
     );

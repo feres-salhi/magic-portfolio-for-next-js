@@ -190,7 +190,11 @@ button:hover { border-color: var(--paper); }
   .dots { max-width: none; }
   .keys button { min-height: 44px; }
 }
-.story { border-top: 1px solid var(--slate); padding: 10px 0; }
+.tour .content > .story { margin-top: 0; }
+.tour .content > p + .story { margin-top: 16px; }
+.story { border-top: 1px solid var(--slate); padding: 4px 0; }
+.story[open] { padding-bottom: 20px; }
+.story > p { margin-top: 16px; }
 .story summary { min-height: 44px; display: list-item; padding-block: 8px; font-weight: 700; cursor: pointer; }
 .story ol { list-style: decimal; padding-left: 24px; }
 .story li { margin-top: 16px; }
@@ -225,8 +229,8 @@ button:hover { border-color: var(--paper); }
 
 /* ---------- the tour ---------- */
 main:focus { outline: none; }
-.tour section { position: relative; }
-.tour .panel > h2 { margin-bottom: 20px; }
+.tour > section { position: relative; }
+.tour > section > .panel > h2 { margin-bottom: 20px; }
 .tour .content > * + *, #arrival .panel > * + * { margin-top: 16px; }
 .tour .content > h3 { margin-top: 32px; }
 .role { font-size: 19px; line-height: 1.45; font-weight: 600; }
@@ -239,10 +243,11 @@ main:focus { outline: none; }
 .rows > li { display: grid; gap: 4px; padding: 14px 0; border-top: 1px solid var(--slate); }
 .rows > li > a { justify-self: start; }
 .note { font-size: 19px; font-weight: 700; border: 1px dashed var(--radar); padding: 14px 16px; }
-.tour .content ul:not([class]) { list-style: square; padding-left: 20px; }
+.tour .content > ul:not([class]) { list-style: square; padding-left: 20px; }
 .portrait { display: block; width: 180px; height: auto; border-radius: 2px; }
 .skills > div { display: grid; grid-template-columns: minmax(min(120px, 100%), 34%) minmax(0, 1fr); gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--slate); }
 .skills dt { font-weight: 700; line-height: 1.4; }
+.howto code { white-space: nowrap; }
 .howto { border-left: 2px solid var(--radar); padding-left: 14px; }
 
 /* ---------- screens: what the monitor, laptop and phone in the room show ----------
@@ -296,7 +301,7 @@ main:focus { outline: none; }
 :root:not([data-view]) .terminal .screenIn { height: auto; }
 
 .shelf { display: flex; align-items: flex-end; gap: 4px; height: 340px; border-bottom: 10px solid #6d5238; padding-inline: 8px; }
-.shelf li { flex: 1; max-width: 62px; height: 100%; display: flex; align-items: flex-end; }
+.shelf li { flex: 1; max-width: 90px; height: 100%; display: flex; align-items: flex-end; }
 .shelf a { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: var(--h); background: var(--cloth); border: 1px solid rgb(223 228 234 / 0.25); border-bottom: 14px solid var(--signal); border-radius: 2px 2px 0 0; text-decoration: none; transition: translate 0.18s; }
 .shelf a:hover, .shelf a:focus-visible { translate: 0 -10px; }
 .shelf span { writing-mode: vertical-rl; font-weight: 700; font-stretch: 85%; font-size: 16px; white-space: nowrap; }
@@ -305,22 +310,45 @@ main:focus { outline: none; }
    Only the docked screen shows. The h1 and the short profile stay readable for screen readers. */
 :root[data-view="3d"] .tour { position: fixed; inset: 0; z-index: 1; overflow: hidden; visibility: hidden; padding: 0; pointer-events: none; }
 /* laying out the unseen text took a phone a quarter of a second */
-:root[data-view="3d"] .tour section:not(#arrival, #news, :has([data-docked], [data-leaving], dialog[open])) { content-visibility: hidden; }
-:root[data-view="3d"] .tour :is(h1, .role, .profile) { visibility: visible; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-view="3d"] .tour > section:not(#arrival, #news, :has([data-docked], [data-leaving], dialog[open])) { content-visibility: hidden; }
+:root[data-view="3d"] #arrival :is(h1, .role, .profile) { visibility: visible; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 :root[data-view="3d"] .tour :is([data-docked], [data-leaving]) { visibility: visible; pointer-events: auto; }
 
 /* ---------- text view: one calm document ---------- */
-:root:not([data-view="3d"]) #news .screen { max-width: 760px; }
+/* the section already says what the screens in the room must say themselves */
+:root:not([data-view="3d"]) :is(.newsHead h2, .menubar, .phone .who, .phone .where, .phone .apps li:has(button)) { display: none; }
+:root:not([data-view="3d"]) .phone { container-type: normal; max-width: none; border: 0; border-radius: 0; background: none; }
+:root:not([data-view="3d"]) .phone {
+  .screenIn { padding: 0; }
+  .apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); column-gap: 32px; }
+  .apps li:last-child { border-bottom: 0; }
+  .apps a { grid-template-columns: 44px minmax(0, 1fr); column-gap: 16px; height: 72px; }
+  .round { width: 44px; height: 44px; }
+  .apps strong { font-size: 17px; }
+  .apps .value { font-size: 14px; }
+}
+.me { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 32px; align-items: start; }
+.me .portrait { width: 100%; }
+.me p + p { margin-top: 16px; }
+.tour .me + .skills { margin-top: 28px; }
+.skills .actions { gap: 0 22px; }
+.skills .actions > a { padding-block: 0; min-height: 26px; }
+@media (pointer: coarse) { .skills .actions > a { min-height: 44px; } }
+@media (max-width: 599px) {
+  .me { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .me .portrait { width: 180px; }
+}
 .tour { padding-top: var(--bar); }
-:root:not([data-view="3d"]) .tour section { padding: 72px 24px; max-width: 1120px; margin-inline: auto; }
-:root:not([data-view="3d"]) .tour section + section, :root:not([data-view="3d"]) .tour .profile + section { border-top: 1px solid var(--slate); }
+/* > : only the sections of the page itself, never something built inside one of them */
+:root:not([data-view="3d"]) .tour > section { padding: 72px 24px; max-width: 1120px; margin-inline: auto; }
+:root:not([data-view="3d"]) .tour > section + section { border-top: 1px solid var(--slate); }
 @media (min-width: 900px) {
-  :root:not([data-view="3d"]) .tour section:not(#arrival) .panel { display: grid; grid-template-columns: 280px minmax(0, 680px); gap: 0 48px; align-items: start; }
+  :root:not([data-view="3d"]) .tour > section:not(#arrival) > .panel { display: grid; grid-template-columns: 280px minmax(0, 680px); gap: 0 48px; align-items: start; }
   :root:not([data-view="3d"]) #arrival .panel { max-width: 800px; margin-left: 0; }
   :root:not([data-view="3d"]) #arrival h1 { font-size: 80px; }
 }
 @media (max-width: 599px) {
-  :root:not([data-view="3d"]) .tour section { padding: 40px 18px; }
+  :root:not([data-view="3d"]) .tour > section { padding: 40px 18px; }
 }
 @media (max-height: 500px) {
   :root:not([data-view="3d"]) #arrival { padding-top: 24px; }
@@ -407,27 +435,6 @@ html:has(.paper) .bar :focus-visible { outline-color: var(--paper); }
   .bar, .room, .poster, .terminal, .skip { display: none; }
 }
 
-/* ---------- notebook: paper pages ---------- */
-.notebook { background: #e9e2d0; color: #23211c; border-color: #b9ae93; }
-.notebook .screenIn { display: flex; flex-direction: column; min-height: 0; }
-.notebook .pages { flex: 1; min-height: 0; overflow: auto; }
-.page { padding: 20px 24px 20px 40px; background: linear-gradient(90deg, transparent 27px, #c9785f 27px 28px, transparent 28px); line-height: 1.6; }
-.page > * + * { margin-top: 12px; }
-.page h3 { font-size: 24px; border-bottom: 2px solid #c9bfa6; padding-bottom: 6px; }
-.page h4 { margin: 16px 0 4px; font-size: 17px; line-height: 1.3; }
-.page .meta { color: #4a4436; }
-.page .rows > li { border-color: #c9bfa6; }
-.notebook :focus-visible { outline-color: #23211c; }
-.turn { display: none; }
-/* text view: work and education have their own section above */
-:root:not([data-view="3d"]) .page:is([aria-label="Work"], [aria-label="Education"]) { display: none; }
-.notebook[data-docked] .page:not([data-current]), .notebook[data-leaving] .page:not([data-current]) { display: none; }
-.notebook:is([data-docked], [data-leaving]) .turn { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px solid #c9bfa6; font-size: 14px; }
-.turn button { border-color: #6d6450; min-height: 44px; }
-.turn button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
-.notebook[data-docked] .page[data-current] { animation: turn 0.3s ease-out; transform-origin: left center; }
-@keyframes turn { from { opacity: 0.2; transform: perspective(900px) rotateY(-18deg); } }
-
 /* ---------- docked: exactly the glass of the device. Last, so it wins over every layout above. ---------- */
 :root [data-screen][data-docked] { position: fixed; z-index: 1; box-sizing: border-box; margin: 0; left: var(--screen-x); top: var(--screen-y); width: var(--screen-w); height: var(--screen-h); max-width: none; overflow: hidden; }
 :root .screen[data-docked] { container-type: size; padding: 0; border: 0; border-radius: 0; animation: docked 0.25s ease-out; }
@@ -436,7 +443,6 @@ html:has(.paper) .bar :focus-visible { outline-color: var(--paper); }
 
 /* too small on the object: the same content fills the view, below the Back button */
 :root [data-screen]:is([data-docked="full"], [data-leaving]) { position: fixed; z-index: 2; left: 0; top: calc(var(--bar) + 60px); width: 100%; height: calc(100dvh - var(--bar) - 60px); margin: 0; max-width: none; overflow: auto; padding-bottom: var(--safe-b); background-color: var(--midnight); border-width: 1px 0 0; border-radius: 0; }
-:root .notebook:is([data-docked="full"], [data-leaving]) { background-color: #e9e2d0; overflow: hidden; }
 :root .terminal:is([data-docked="full"], [data-leaving]) { overflow: hidden; background-color: #0b1220; }
 /* cqw must follow the narrow column, not the whole view: a phone held sideways would get giant type */
 .phone:is([data-docked="full"], [data-leaving]) .screenIn { container-type: inline-size; height: auto; max-width: 420px; margin-inline: auto; padding: 20px 24px; }
@@ -472,5 +478,5 @@ html:has(.paper) .bar :focus-visible { outline-color: var(--paper); }
   .apps a, .apps button { height: 27cqw; min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root .screen, :root .page { animation: none !important; transition: none !important; }
+  :root .screen, :root .notebook .page { animation: none !important; transition: none !important; }
 }

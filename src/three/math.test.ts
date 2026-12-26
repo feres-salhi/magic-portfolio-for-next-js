@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Quaternion, Vector3 } from "three";
-import { carry, damp, dockable, fitFace, isDrag, poseFov, roomDistance, smootherstep } from "./math.ts";
+import { BOOK, carry, damp, dockable, fitFace, isDrag, poseFov, roomDistance, smootherstep } from "./math.ts";
 import { createShot, createVelocity, sample, velocityBetween, type Flight, type Shot } from "./transition.ts";
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -91,6 +91,14 @@ test("a focused face fits between header and caption, closer than the wall behin
     assert.ok(w * pxPerMetre <= vw - 15.9 && h * pxPerMetre <= vh - 136 - 15.9, `${w}x${h} at ${vw}x${vh}`);
     const centre = vh / 2 - fit.drop * pxPerMetre;
     assert.ok(centre - (h * pxPerMetre) / 2 >= 64 && centre + (h * pxPerMetre) / 2 <= vh - 72);
+  }
+});
+
+test("the open book leaves the room visible on both sides", () => {
+  for (const [vw, vh] of [[1920, 1080], [1440, 900], [1280, 720], [1024, 768]]) {
+    const { distance, fov } = fitFace(0.42, 0.28, vw, vh, 5, BOOK);
+    const px = vh / (2 * distance * Math.tan((fov * Math.PI) / 360));
+    assert.ok(0.42 * px <= vw - 2 * BOOK.side + 0.5 && 0.28 * px <= vh - BOOK.top - BOOK.bottom + 0.5, `${vw}x${vh}`);
   }
 });
 

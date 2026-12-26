@@ -26,8 +26,10 @@ export interface Thing {
   face: Face;
   /** corners of the click area */
   box: Vector3[];
-  /** corners of the face at rest */
+  /** corners of what the camera and the docked screen cover when focused */
   quad: Vector3[];
+  /** the notebook lies open then: both pages */
+  open: Face;
 }
 
 const MOVABLE = /^(monitor|news|phone|notebook)$|^(book|award)_|^flag_\d$/;
@@ -35,6 +37,8 @@ const MOVABLE = /^(monitor|news|phone|notebook)$|^(book|award)_|^flag_\d$/;
 const CAPTURED = 0x5be39a;
 const PULSE = new Set(["projects", "news", "skills", "contact", "about"]);
 const PAD = 0.05;
+/** from the middle of the notebook's right page to its spine (build.py) */
+const SPINE = 0.105;
 /** the objects on the shelf bring their own life (holo/shelf.ts) */
 export const isHolo = (id: string) => id.startsWith("holo-");
 
@@ -58,8 +62,8 @@ export function findThings(room: Room): Map<string, Thing> {
       holo: isHolo(item.id),
     };
     const hit = room.nodes.get(`hit_${item.node}`) ?? null;
-    const quad = facePoints(face);
-    things.set(item.id, { id: item.id, node, hit, face, quad, box: hit ? boxPoints(hit) : quad });
+    const open = item.id === "about" ? { ...face, p: face.p.clone().add(new Vector3(-SPINE, 0, 0).applyQuaternion(face.q)), w: w + 2 * SPINE, book: true } : face;
+    things.set(item.id, { id: item.id, node, hit, face, open, quad: facePoints(open), box: hit ? boxPoints(hit) : facePoints(face) });
   }
   return things;
 }

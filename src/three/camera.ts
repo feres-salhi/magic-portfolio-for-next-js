@@ -1,7 +1,7 @@
 // The camera state machine: intro, free look, flights and focus. No DOM, no renderer.
 import { Box3, Euler, Quaternion, Vector3 } from "three";
 import type { WorkspaceState } from "../state/store";
-import { clamp, damp, fitFace, fitHolo, poseFov, roomDistance } from "./math";
+import { BOOK, clamp, damp, fitFace, fitHolo, poseFov, roomDistance } from "./math";
 import { copyShot, createShot, createVelocity, sample, velocityBetween, type Flight } from "./transition";
 
 export interface Pose {
@@ -28,6 +28,8 @@ export interface Face {
   slide: number;
   /** a hologram: the picture leaves room for the text beside it */
   holo?: boolean;
+  /** the open notebook: no caption, and room beside it for the page buttons */
+  book?: boolean;
 }
 
 export type Mode = WorkspaceState["camera"];
@@ -101,7 +103,7 @@ export function createController(
     n.set(0, 0, 1).applyQuaternion(face.q);
     out.p.copy(face.p).addScaledVector(n, face.slide);
     const far = Math.min(2.2, roomDistance(out.p.toArray(), n.toArray()));
-    const fit = face.holo ? fitHolo(face.w, face.h, width, height, far) : { side: 0, ...fitFace(face.w, face.h, width, height, far) };
+    const fit = face.holo ? fitHolo(face.w, face.h, width, height, far) : { side: 0, ...fitFace(face.w, face.h, width, height, far, face.book && width >= 1000 ? BOOK : undefined) };
     out.p.addScaledVector(n, fit.distance).addScaledVector(v.set(0, 1, 0).applyQuaternion(face.q), -fit.drop).addScaledVector(v.set(1, 0, 0).applyQuaternion(face.q), fit.side);
     out.q.copy(face.q);
     out.fov = fit.fov;
