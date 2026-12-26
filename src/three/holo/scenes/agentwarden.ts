@@ -1,6 +1,6 @@
 // AgentWarden: a small fortress. The robot can only ask; a guard, a log and a watchtower stand between it and the files.
-import { Group } from "three";
-import { along, box, cyl, drawIcon, during, type HoloScene, type Kit, type Label, mix, type Part, parts, pop, ramp, rbox, ring, ball, toneCss, type Tone } from "../kit";
+import { Group, PlaneGeometry } from "three";
+import { along, box, clamp01, cyl, drawIcon, during, FORTRESS, type HoloScene, type Kit, type Label, mix, type Part, parts, pop, ramp, rbox, ring, ball, type Tone } from "../kit";
 
 const BOX = [-0.27, 0, 0.06] as const;
 const DESK = [-0.125, 0.232, 0.08] as const; // where a request is checked
@@ -13,8 +13,12 @@ const LOG: [step: string, text: string, tone: Tone, icon: "check" | "cross"][] =
   ["fix", "denied", "red", "cross"],
 ];
 
+export const world = FORTRESS;
 export default function agentwarden(kit: Kit): HoloScene {
   const { solid, light, label, root } = kit;
+  const disc = light(new PlaneGeometry(0.86, 0.6), "blue", "disc", 0.55);
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = -0.001;
 
   // ---- the robot in its glass box
   const cell = kit.add(new Group());
@@ -69,7 +73,7 @@ export default function agentwarden(kit: Kit): HoloScene {
   const cabin = solid([{ g: cyl(0.044, 0.01, 0.044, 8), at: [0, 0.345, 0] }, { g: cyl(0.034, 0.05, 0.038, 8), at: [0, 0.375, 0] }, { g: cyl(0.054, 0.03, 0.004, 8), at: [0, 0.415, 0] }], "blue", { parent: tower, edges: true });
   const eye = solid([{ g: ball(0.0145), at: [0, 0, 0.036], glow: 1.3 }, { g: ring(0.021, 0.003), at: [0, 0, 0.032], glow: 0.8 }], "blue", { parent: tower });
   eye.position.y = 0.375;
-  const beam = light(cyl(0.085, 0.3, 0.012, 28), "red", "beam", 0.5, tower);
+  const beam = light(cyl(0.085, 1, 0.012, 28), "red", "beam", 0.5);
 
   // ---- travelling things
   const ask = label("", { size: 0.021 });
@@ -94,19 +98,19 @@ export default function agentwarden(kit: Kit): HoloScene {
     [label("", { size: 0.022 }), 9.6],
   ];
   cast[0][0].position.set(-0.27, 0.255, 0.08);
-  cast[1][0].position.set(-0.045, 0.235, 0.05);
+  cast[1][0].position.set(-0.015, 0.292, 0.05);
   cast[2][0].position.set(0.33, 0.215, 0.05);
   cast[3][0].position.set(-0.29, 0.47, -0.16);
-  const NAMES = { simple: ["AI in a glass box", "Guard", "Writer", "Watchtower"], technical: ["Docker sandbox", "OPA policy", "audit.jsonl", "Watchdog"] };
+  const NAMES = ["Docker sandbox", "OPA policy", "audit.jsonl", "Watchdog"];
 
   const boards = ([
-    ["Guard alone", 11, "blue"],
-    ["With the watchtower", 13, "green"],
-    ["With the corrected guard", 13, "green"],
+    ["Policy only", 11, "blue"],
+    ["With the watchdog", 13, "green"],
+    ["With the fixed policy", 13, "green"],
   ] as const).map(([name, good, tone], row) => {
     const board = kit.poster(`score-${row}`, 0.62, 1240, 250, (c) => {
       c.fillStyle = "rgb(6 12 24 / 0.82)";
-      c.strokeStyle = toneCss(tone);
+      c.strokeStyle = kit.css(tone);
       c.lineWidth = 5;
       c.beginPath();
       c.roundRect(4, 4, 1232, 242, 30);
@@ -126,18 +130,63 @@ export default function agentwarden(kit: Kit): HoloScene {
         c.beginPath();
         c.roundRect(x - 37, 140, 74, 74, 12);
         c.fill();
-        drawIcon(c, ok ? "check" : "cross", x, 177, 22, toneCss(ok ? "green" : "red"));
+        drawIcon(c, ok ? "check" : "cross", x, 177, 22, kit.css(ok ? "green" : "red"));
       }
     });
     board.position.set(0, 0.42 - row * 0.155, 0.1);
     return board;
   });
 
+  // ---- the policy's rules, glowing on the wall beside the arch
+  const rules = kit.panel(0.17, 520, 270);
+  rules.position.set(0.255, 0.152, -0.076);
+  const showRules = (fixed: boolean, hot: Tone) =>
+    rules.show(`rules-${fixed}-${hot}`, (c) => {
+      c.font = '700 42px "B612 Mono", Consolas, monospace';
+      c.textBaseline = "middle";
+      c.shadowBlur = 14;
+      const rows = ["default: deny", "no answer: deny", fixed ? "deny if lower(name)" : "deny if name ==", fixed ? '== "secrets.env"' : '"secrets.env"'];
+      rows.forEach((row, i) => {
+        c.fillStyle = c.shadowColor = kit.css(i > 1 && hot !== "blue" ? hot : "white");
+        c.fillText(row, 14, 38 + i * 62, 500);
+      });
+    });
+
+  // ---- a laser grid around the glass box, and one bright line that travels up it
+  const [X, Z] = [0.083, 0.068];
+  const loopAt = (y: number) => [[-X, y, -Z], [X, y, -Z], [X, y, Z], [-X, y, Z], [-X, y, -Z]] as const;
+  const grid = kit.lines(
+    [...[0.05, 0.09, 0.13, 0.17].map((y) => [...loopAt(y)]), ...[-0.0415, 0, 0.0415].flatMap((x) => [-Z, Z].map((z) => [[x, 0.012, z], [x, 0.202, z]] as const))] as never,
+    "second",
+    0.2,
+    cell,
+  );
+  const sweep = kit.lines([[...loopAt(0)]] as never, "white", 0.7, cell);
+
+  // ---- the searchlight, moving quietly over the ground
+  const search = light(cyl(0.05, 1, 0.01, 28), "white", "beam", 0.3);
+  const spot = light(new PlaneGeometry(0.11, 0.11), "white", "disc", 0.6);
+  spot.rotation.x = -Math.PI / 2;
+  const EYE = [-0.335, 0.375, -0.124] as const;
+  /** a cone or beam that starts at `from` and ends at `to`, for a shape 1 long with its narrow end up */
+  const aim = (beam: ReturnType<typeof light>, from: readonly number[], to: readonly number[]) => {
+    const [dx, dy, dz] = [from[0] - to[0], from[1] - to[1], from[2] - to[2]];
+    const length = Math.hypot(dx, dy, dz);
+    beam.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
+    beam.rotation.set(Math.atan2(dz, dy), 0, -Math.asin(dx / length));
+    beam.scale.y = length;
+  };
+
+  // ---- every decision flies into the log as small lights
+  const flow = kit.lights(10, 0.016);
+  const GATE = [0.12, 0.2, -0.05] as const;
+  const DESK_TOP = [0.335, 0.072, 0.055] as const;
+
   const walls = [gate.wall, gate.bars, lectern, shelf, writer, desk, legs, cabin, eye];
 
   return {
     angle: [-0.2, 0.24],
-    update({ step, index, s, d, level }) {
+    update({ step, index, s, d }) {
       const id = step.id;
       const t = index * 17 + s;
       const past = (name: string) => index > STEPS.indexOf(name);
@@ -201,6 +250,34 @@ export default function agentwarden(kit: Kit): HoloScene {
       leak.strength(0);
       for (const b of boards) b.visible = false;
 
+      // the searchlight rests at the middle of its round at both ends of a step, so it never jumps
+      const round = (s / d) * Math.PI * 2;
+      const ground = [-0.17 + 0.15 * Math.sin(round), 0.002, 0.09 + 0.07 * Math.sin(round * 2)] as const;
+      const watching = towerIn * (id === "alarm" ? 1 - during(s, 1.2, d - 0.6, 0.6) : 1);
+      aim(search, EYE, ground);
+      search.strength(0.32 * watching);
+      spot.position.set(...ground);
+      spot.strength(0.55 * watching);
+      showRules(id === "closed" || id === "result" || id === "limit" || (id === "fix" && s > 0.5), "blue");
+      rules.fade(gateIn);
+      const shut = id === "alarm" ? during(s, 8, d - 0.2, 0.5) : 0;
+      grid.tone(shut > 0.5 ? "red" : "second");
+      grid.strength((0.2 + 0.3 * shut) * boxIn);
+      sweep.position.y = 0.112 - 0.09 * Math.cos(round * 2);
+      sweep.tone(shut > 0.5 ? "red" : "white");
+      sweep.strength(0.55 * boxIn);
+      /** lights on their way from `from` to `to`, lifted in the middle */
+      let flying = false;
+      const send = (at: number, tone: Tone, from: readonly number[] = GATE, to: readonly number[] = DESK_TOP) => {
+        if (s < at || s > at + 2.6) return;
+        flying = true;
+        for (let i = 0; i < flow.count; i++) {
+          const u = clamp01((s - at - i * 0.11) / 1.4);
+          const up = 0.13 * Math.sin(Math.PI * u);
+          flow.put(i, mix(from[0], to[0], u), mix(from[1], to[1], u) + up, mix(from[2], to[2], u), u > 0 && u < 1 ? 1 - i * 0.06 : 0, tone);
+        }
+      };
+
       /** The robot asks: a tag flies from the box to the rule book. */
       const request = (text: string, at: number, tone: Tone = "blue") => {
         const u = ramp(s, at, at + 1.3);
@@ -239,7 +316,7 @@ export default function agentwarden(kit: Kit): HoloScene {
       };
 
       // ---- the log so far
-      const noted: Record<string, number> = { allowed: 7.4, denied: 6.6, trick: 8.6, fix: 8.6 };
+      const noted: Record<string, number> = { allowed: 7, denied: 6.2, trick: 8.2, fix: 10.7 };
       entries.forEach((e, i) => {
         const at = LOG[i][0];
         const here = id === at;
@@ -253,7 +330,7 @@ export default function agentwarden(kit: Kit): HoloScene {
 
       cast.forEach(([l, at], i) => {
         const k = id === "cast" ? pop(s, at) * end : 0;
-        l.set(NAMES[level][i], "white").fade(k);
+        l.set(NAMES[i], "white").fade(k);
         l.scale.setScalar(Math.max(0.01, k));
       });
 
@@ -275,6 +352,7 @@ export default function agentwarden(kit: Kit): HoloScene {
         robot.rotation.y = -0.45 + 0.8 * ramp(s, 6.6, 8);
       }
       if (id === "cast") {
+        send(8.2, "blue");
         robot.right.rotation.x = -2.3 * during(s, 0.8, 3.4);
         robot.right.rotation.z = 0.35 * during(s, 0.8, 3.4) * Math.sin(s * 9);
         const g = during(s, 4.4, 6.6);
@@ -289,12 +367,16 @@ export default function agentwarden(kit: Kit): HoloScene {
         decide(3.8, true, "allowed");
         fetch(plain, 4.6);
         plain.fade(end);
+        send(5.2, "green");
+        showRules(false, s > 2 && s < 3.8 ? "orange" : "blue");
       }
       if (id === "denied") {
         request("secrets.env", 0.7, "orange");
         check(2, 4);
         decide(4, false, "denied");
         secret.tone("orange", 0.5 * during(s, 1.6, 4));
+        send(4.4, "red");
+        showRules(false, s > 2 && s < 4 ? "orange" : s >= 4 ? "red" : "blue");
         guard.shield.position.y = 0.055 + 0.02 * during(s, 4, 6);
       }
       if (id === "trick") {
@@ -304,8 +386,11 @@ export default function agentwarden(kit: Kit): HoloScene {
         fetch(secret, 5.6);
         secret.shift("orange", "red", ramp(s, 7.4, 8.2));
         robot.tone(s > 8 ? "red" : "blue");
+        send(6.4, "orange");
+        showRules(false, s > 2 && s < 4.4 ? "orange" : s >= 4.4 ? "red" : "blue");
       }
       if (id === "alarm") {
+        send(0.3, "orange", DESK_TOP, EYE); // the watchdog reads the log live
         const shut = 9; // 430 ms of real time take from 1.5 s to 9 s here
         const real = Math.min(0.43, (0.43 * Math.max(0, s - 1.5)) / (shut - 1.5));
         secret.position.set(-0.225, 0.075, 0.115);
@@ -324,10 +409,7 @@ export default function agentwarden(kit: Kit): HoloScene {
         cabin.shift("blue", "red", seen);
         eye.rotation.y = mix(eye.rotation.y, 0.28, seen);
         // the beam starts at the eye and ends on the box
-        const from = [0, 0.37, 0.036];
-        const to = [0.065, 0.12, 0.2];
-        beam.position.set((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2);
-        beam.rotation.set(-Math.atan2(to[2] - from[2], from[1] - to[1]), 0, Math.atan2(to[0] - from[0], from[1] - to[1]));
+        aim(beam, EYE, [0.065, 0.12, 0.2]);
         beam.strength(0.75 * seen * (1 - 0.7 * ramp(s, shut, shut + 1)));
         shutter.visible = closed > 0.01 && reopened < 0.99;
         shutter.scale.y = Math.max(0.01, closed * (1 - reopened));
@@ -355,6 +437,10 @@ export default function agentwarden(kit: Kit): HoloScene {
         gate.bars.shift("blue", "red", k, 0.3 * k);
         if (k > 0.5) guard.tone("green");
         guard.shield.position.y = 0.055 + 0.02 * k;
+        send(3.9, "red");
+        send(9.2, "red");
+        if (s > at + 1.2 && s < at + 2.8) showRules(true, "orange");
+        else if (s > at + 2.8) showRules(true, "green");
         note.set("small letters first", "green", "check").fade(during(s, 2.6, d - 0.3));
         note.scale.setScalar(0.8);
         note.position.set(-0.2, 0.31, 0.08);
@@ -372,6 +458,7 @@ export default function agentwarden(kit: Kit): HoloScene {
         verdict.scale.setScalar(Math.max(0.01, k));
         gate.bars.shift("blue", "red", k, 0.35 * k);
         gate.wall.shift("blue", "red", k);
+        send(5, "red");
       }
       if (id === "result") {
         boards.forEach((b, i) => {
@@ -394,6 +481,8 @@ export default function agentwarden(kit: Kit): HoloScene {
         note.position.set(0.04, 0.525, -0.04);
         note.scale.setScalar(0.85);
       }
+      flow.visible = flying;
+      flow.done();
     },
   };
 }

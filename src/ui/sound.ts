@@ -1,6 +1,18 @@
 // Quiet room sound, made here with WebAudio: room tone, a little fan hum, distant rain and soft clicks.
 import { getState, subscribe } from "@/state/store";
 
+/** Every hologram has its own voice: wave form, pitch, and how far the tones glide. */
+const VOICES: Record<string, { wave: OscillatorType; pitch: number; glide: number; second?: number }> = {
+  agentwarden: { wave: "sine", pitch: 180, glide: 3 },
+  "cra-copilot": { wave: "triangle", pitch: 440, glide: 1.02, second: 0.5 }, // a clock that ticks
+  "elastic-siem-ai-soc-automation": { wave: "sawtooth", pitch: 110, glide: 1.5 }, // machines in a night shift
+  "susie-ai-compliance-review": { wave: "triangle", pitch: 260, glide: 0.6 }, // paper and a soft stamp
+  "adsb-spoofing-detector": { wave: "sine", pitch: 880, glide: 0.75, second: 2 }, // radar ping
+  "ai-jailbreak-lab": { wave: "sine", pitch: 220, glide: 2.02, second: 1.5 }, // a mind humming
+  "ai-agent-permission-audit": { wave: "square", pitch: 130, glide: 1 }, // a tape starting
+  folivora: { wave: "triangle", pitch: 330, glide: 1.5, second: 1.25 }, // a warm chord
+};
+
 export function startSound(ctx: AudioContext): () => void {
   const master = ctx.createGain();
   master.gain.setValueAtTime(0, ctx.currentTime);
@@ -31,8 +43,8 @@ export function startSound(ctx: AudioContext): () => void {
     osc.stop(ctx.currentTime + 0.08);
   };
   /** a hologram opening, closing or taking its next step: one soft tone gliding from a to b */
-  const glide = (a: number, b: number, seconds: number, volume: number) => {
-    const osc = new OscillatorNode(ctx, { frequency: a, type: "sine" });
+  const glide = (a: number, b: number, seconds: number, volume: number, type: OscillatorType = "sine") => {
+    const osc = new OscillatorNode(ctx, { frequency: a, type });
     const gain = new GainNode(ctx, { gain: 0.0001 });
     const t = ctx.currentTime;
     osc.frequency.exponentialRampToValueAtTime(b, t + seconds);
@@ -43,14 +55,21 @@ export function startSound(ctx: AudioContext): () => void {
     osc.stop(t + seconds + 0.02);
   };
   const isHolo = (id: string | null) => !!id?.startsWith("holo-");
+  const say = (id: string, what: "open" | "close" | "step") => {
+    const { wave, pitch, glide: k, second } = VOICES[id.slice(5)] ?? VOICES.agentwarden;
+    const [a, b, seconds, volume] = { open: [pitch, pitch * k, 1.2, 0.035], close: [pitch * k, pitch * 0.9, 0.6, 0.03], step: [pitch * 2, pitch * 2 * Math.sqrt(k), 0.3, 0.018] }[what];
+    const soft = wave === "sawtooth" || wave === "square" ? 0.35 : 1; // the same loudness to the ear
+    glide(a, b, seconds, volume * soft, wave);
+    if (second) glide(a * second, b * second, seconds, volume * soft * 0.5, wave);
+  };
   let { focus, lampOn, holoStep } = getState();
   const off = subscribe(() => {
     const now = getState();
     if (now.focus !== focus) click(now.focus ? 520 : 390);
     if (now.lampOn !== lampOn) click(700);
-    if (now.focus !== focus && isHolo(now.focus)) glide(180, 540, 1.2, 0.035);
-    else if (now.focus !== focus && isHolo(focus)) glide(480, 170, 0.6, 0.03);
-    else if (now.holoStep !== holoStep && isHolo(now.focus)) glide(620, 700, 0.3, 0.018);
+    if (now.focus !== focus && isHolo(now.focus)) say(now.focus!, "open");
+    else if (now.focus !== focus && isHolo(focus)) say(focus!, "close");
+    else if (now.holoStep !== holoStep && isHolo(now.focus)) say(now.focus!, "step");
     ({ focus, lampOn, holoStep } = now);
   });
   const hidden = () => void (document.hidden ? ctx.suspend() : ctx.resume());

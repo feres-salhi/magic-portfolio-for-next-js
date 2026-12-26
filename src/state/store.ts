@@ -20,7 +20,6 @@ export interface WorkspaceState {
   /** the step the hologram is showing; written by holo.ts only */
   holoStep: number;
   holoPlaying: boolean;
-  holoLevel: "simple" | "technical";
 }
 
 const initial: WorkspaceState = {
@@ -35,7 +34,6 @@ const initial: WorkspaceState = {
   newsPaused: false,
   holoStep: 0,
   holoPlaying: true,
-  holoLevel: "simple",
 };
 
 let state = initial;

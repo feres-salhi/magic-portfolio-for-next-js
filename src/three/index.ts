@@ -18,9 +18,10 @@ import { type Controller, createController } from "./camera";
 import { createShelf } from "./holo/shelf";
 import { createStage } from "./holo/stage";
 import { createProps, findThings, isHolo, type Thing } from "./interact";
-import { loadRoom, type Room } from "./load";
+import { breathe, loadRoom, type Room } from "./load";
 import { clamp, dockable, isDrag } from "./math";
 import { createNewsScreen } from "./news";
+import { LEVELS, pickLevel } from "./quality";
 import { createDock, screenRect } from "./screens";
 import { copyShot, createShot } from "./transition";
 
@@ -55,18 +56,6 @@ export function onFrame(cb: () => void): () => void {
   return () => void frameListeners.delete(cb);
 }
 
-export function canRun3D(): boolean {
-  try {
-    const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    return !!gl;
-  } catch {
-    return false;
-  }
-}
-
-/** drawing-buffer pixels we are willing to fill at rest */
-const PIXEL_BUDGET = 3.7e6;
 const KEYS: Record<string, [turn: number, walk: number]> = {
   ArrowLeft: [-1, 0],
   KeyA: [-1, 0],
@@ -86,7 +75,11 @@ const inGroup = (id: string) => id.startsWith("book-") || id.startsWith("award-"
 export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => void {
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: true, failIfMajorPerformanceCaveat: true });
+    // asked for here, because three reports a missing one as an error on the console
+    const context = canvas.getContext("webgl2", { antialias: true, failIfMajorPerformanceCaveat: true, depth: true, stencil: false, alpha: true, premultipliedAlpha: true, powerPreference: "high-performance" });
+    if (!context) throw new Error("no WebGL2");
+    renderer = new WebGLRenderer({ canvas, context });
+    renderer.debug.checkShaderErrors = location.search.includes("debug"); // the check waits for the graphics card
   } catch {
     queueMicrotask(() => options.onFail("webgl-unavailable"));
     return () => {};
@@ -121,6 +114,14 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
   let dpr = 1;
   let window8 = 0;
   let fast = 0;
+  // quality: starts from what the device says, then follows the measured frames
+  const best = pickLevel();
+  let level = best;
+  let struggling = 0;
+  let easy = 0;
+  let retried = false;
+  let steady = false; // half the frame rate, evenly, for devices that cannot hold more
+  let relevel = () => {};
   const times = new Float32Array(600);
   let timed = 0;
 
@@ -139,9 +140,20 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     for (let bits = window8; bits; bits &= bits - 1) slow++;
     fast = interval < 18 ? fast + 1 : 0;
     // half of the last eight: a single stall costs no resolution
-    if (slow >= 4 && motionDpr > 0.75) {
-      motionDpr = Math.max(0.75, motionDpr - 0.25);
+    if (slow >= 4 && motionDpr > LEVELS[level].floor) {
+      motionDpr = Math.max(LEVELS[level].floor, motionDpr - 0.25);
       window8 = 0;
+    } else if (!steady && (struggling = slow >= 4 ? struggling + 1 : 0) > 45) {
+      // the resolution alone does not help
+      struggling = easy = 0;
+      if (level > 0) {
+        level--;
+        relevel();
+      } else steady = true;
+    } else if (level < best && !retried && (easy = interval < 18 ? easy + 1 : 0) > 900) {
+      retried = true; // once: going back and forth would show
+      level++;
+      relevel();
     } else if (fast >= 180 && motionDpr < restDpr) {
       motionDpr = Math.min(restDpr, motionDpr + 0.25);
       fast = 0;
@@ -151,11 +163,11 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
   function frame(t: number) {
     raf = 0;
     // only the ticker, lamps and window lights: 30 fps is plenty
-    if (!urgent && !active && t - lastRender < 30) return schedule();
+    if (!urgent && (!active || steady) && t - lastRender < 30) return schedule();
     const forced = urgent;
     urgent = false;
     const interval = lastRender ? t - lastRender : 0;
-    if (active && interval && interval < 250) adapt(interval);
+    if (active && !steady && interval && interval < 250) adapt(interval);
     lastRender = t;
     draw!(interval ? Math.min(interval / 1000, 0.1) : 1 / 60, t, forced);
     if (active || ambient) schedule();
@@ -227,7 +239,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     return true;
   };
 
-  function run(room: Room) {
+  async function run(room: Room) {
     const things = findThings(room);
     const props = createProps(room, things);
     cleanups.push(props.dispose);
@@ -244,9 +256,13 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     const newsNode = room.nodes.get("screen_news");
     const news = newsNode && createNewsScreen(newsNode, { invalidate, reduced, uDim: room.uDim });
     if (news) cleanups.push(news.dispose);
-    const shelf = createShelf(things, scene, room.uDim);
-    const stage = createStage(things, scene, renderer, camera, room.uDim, invalidate);
+    const shelf = await createShelf(things, scene, room.uDim);
+    const stage = createStage(things, scene, renderer, camera, room.uDim, invalidate, () => LEVELS[level].detail);
     cleanups.push(shelf.dispose, stage.dispose);
+    // the objects and the news screen are new since the room was compiled
+    await breathe();
+    await renderer.compileAsync(scene, camera);
+    if (dead) return;
 
     let width = 1;
     let height = 1;
@@ -259,9 +275,12 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       width = Math.max(1, Math.round(c.width));
       height = Math.max(1, Math.round(c.height));
       offset = { x: c.left, y: c.top };
-      restDpr = Math.min(devicePixelRatio, 2, Math.sqrt(PIXEL_BUDGET / (width * height)));
+      restDpr = Math.min(devicePixelRatio, 2, Math.sqrt(LEVELS[level].pixels / (width * height)));
       motionDpr = Math.min(motionDpr, restDpr);
       cam.resize(width, height);
+    };
+    relevel = () => {
+      sizeDirty = true;
     };
     const resize = (next: number) => {
       const key = `${width} ${height} ${next}`;
@@ -338,8 +357,10 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       }
       return best;
     };
+    /** The room behind an open hologram is dark: only what still shows, the objects on the shelf, can be clicked. */
+    const lit = (id: string | null, focus: string | null) => (focus && isHolo(focus) && id !== focus && (!id || !isHolo(id) || id === "holo-folivora") ? null : id);
     const hover = () => {
-      const id = mouse && !press?.moved ? pick(mouse.x, mouse.y, false) : null;
+      const id = lit(mouse && !press?.moved ? pick(mouse.x, mouse.y, false) : null, getState().focus);
       const focus = getState().focus;
       canvas.style.cursor = id && id !== focus ? "pointer" : focus ? "default" : press?.moved ? "grabbing" : "grab";
       // write only on change, so keyboard focus set by the interface is not overwritten
@@ -353,11 +374,10 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       return !!r && (x < r.left - 24 || x > r.right + 24 || y < r.top - 24 || y > r.bottom + 24);
     };
     const tap = (x: number, y: number, touch: boolean) => {
-      const id = pick(x, y, touch);
       const focus = getState().focus;
-      // inside a hologram only the other objects on the shelf can be clicked, not the room behind it
-      const inside = !!focus && isHolo(focus) && !beside(focus, x, y);
-      if (inside && !(id && isHolo(id))) return;
+      const id = lit(pick(x, y, touch), focus);
+      // the scene itself is not empty space
+      if (!id && focus && isHolo(focus) && !beside(focus, x, y)) return;
       if (id && id !== focus) options.onActivate(id);
       else if (focus && (!id || beside(focus, x, y))) options.onExit();
     };
@@ -405,7 +425,7 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
       const prop = props.update(state, dt, camera, reduced.matches, !touched && !reduced.matches);
 
       // the hologram's clock runs only while its scene stands in front of the visitor
-      openStory(state.focus && isHolo(state.focus) ? state.focus : null, reduced.matches);
+      openStory(state.focus && isHolo(state.focus) ? state.focus : null);
       // the clock first, then the picture: the words and the scene change in the same frame
       const telling = standing && cam.mode === "focused" && getState().holoPlaying;
       if (telling) tick(dt);
@@ -687,7 +707,27 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
     }
     measure();
     cam.begin(intro);
+    // the geometry goes to the graphics card in small portions, not all in the first picture
+    const meshes: Object3D[] = [];
+    scene.traverseVisible((o) => void ("isMesh" in o && meshes.push(o)));
+    measure();
+    resize(Math.min(motionDpr, restDpr));
+    place();
+    for (const o of meshes) o.visible = false;
+    for (let i = 0; i < meshes.length; i += 12) {
+      await breathe();
+      if (dead) return;
+      const part = meshes.slice(i, i + 12);
+      for (const o of part) o.visible = true;
+      renderer.render(scene, camera);
+      for (const o of part) o.visible = false;
+    }
+    for (const o of meshes) o.visible = true;
+    await breathe();
+    if (dead) return;
     draw(0, 0, true); // first picture before the reveal
+    await breathe();
+    if (dead) return;
     setState({ ready: true });
     options.onReady();
     const timer = setTimeout(() => {
@@ -704,25 +744,21 @@ export function mount(canvas: HTMLCanvasElement, options: MountOptions): () => v
 
     void stage.prepare();
 
-    // phones keep the small textures: less to download and to hold in memory
-    const saveData = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (renderer.capabilities.maxTextureSize >= 4096 && !saveData && matchMedia("(min-width: 1024px) and (pointer: fine)").matches) {
-      const still = async () => {
-        while (!dead && (waiting || active || pointers.size)) await new Promise((next) => setTimeout(next, 200));
-      };
-      room.sharpen(still).then(invalidate, (error: unknown) => {
-        if (!dead) console.warn("room: kept the smaller textures", error);
-      });
-    }
+    const still = async () => {
+      while (!dead && (waiting || active || pointers.size)) await new Promise((next) => setTimeout(next, 200));
+      invalidate();
+    };
+    room.sharpen(() => LEVELS[level], still).then(invalidate, (error: unknown) => {
+      if (!dead) console.warn("room: kept the smaller textures", error);
+    });
   }
 
-  loadRoom(renderer, signal)
+  loadRoom(renderer, signal, LEVELS[best])
     .then(async (room) => {
       if (dead) return room.dispose();
       cleanups.push(room.dispose);
       scene.add(room.scene);
-      await renderer.compileAsync(scene, camera);
-      if (!dead) run(room);
+      await run(room);
     })
     .catch((error: unknown) => {
       if (dead) return;

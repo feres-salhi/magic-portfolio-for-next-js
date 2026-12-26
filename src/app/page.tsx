@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { achievements, CV, education, person, profileText, skills } from "@/content/profile";
 import { bySlug, projects, workHref } from "@/content/projects";
-import { stories } from "@/content/holograms";
+import { about, stories } from "@/content/holograms";
 import { diagrams } from "@/content/diagrams";
 import { Achievements, contacts, Education, Experience, Shelf } from "@/ui/blocks";
 import { CopyEmail } from "@/ui/CopyEmail";
@@ -16,6 +16,7 @@ import { ProjectLink } from "@/ui/ProjectLink";
 import { Stage } from "@/ui/Stage";
 import { Terminal } from "@/ui/Terminal";
 import type { TermData } from "@/ui/shell";
+import { Picture } from "@/ui/Picture";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -61,7 +62,7 @@ export default function Home() {
     <>
       <JsonLd data={profilePage} />
       <Header />
-      <div className="poster" aria-hidden="true" />
+      <Picture />
       <div className="loading">
         <p>The 3D room is loading. The text view is ready now.</p>
       </div>
@@ -108,24 +109,21 @@ export default function Home() {
           <Desktop />
         </Section>
 
-        <Section id="holograms" title="How the projects work">
+        <Section id="holograms" title="How it works">
           <p>The same stories the holograms in the 3D room tell, step by step.</p>
           {stories.map((s) => (
-            <details key={s.slug} id={`holo-${s.slug}`} className="story">
-              <summary>{bySlug(s.slug)!.title}</summary>
+            <details key={s.id} id={`holo-${s.id}`} className="story">
+              <summary>{about(s).title}</summary>
               <ol>
                 {s.steps.map((step) => (
                   <li key={step.id}>
                     <h3>{step.title}</h3>
-                    <p>{step.simple}</p>
-                    <p className="tech">
-                      <strong>Technical:</strong> {step.technical}
-                    </p>
+                    <p>{step.text}</p>
                   </li>
                 ))}
               </ol>
               <p>
-                <a href={workHref(s.slug)}>Read the full project</a>
+                <a href={about(s).href}>{about(s).link}</a>
               </p>
             </details>
           ))}

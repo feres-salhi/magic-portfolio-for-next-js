@@ -1,6 +1,6 @@
-import { stories } from "../content/holograms";
+import { about, stories } from "../content/holograms";
 import { achievements } from "../content/profile";
-import { bySlug, projects } from "../content/projects";
+import { projects } from "../content/projects";
 
 /** Everything in the room that can be clicked. `id` is also the URL hash and the id of its text section. */
 export interface Item {
@@ -25,7 +25,7 @@ export const ITEMS: readonly Item[] = [
   ...projects.map((p) => ({ id: `book-${p.slug}`, node: `book_${p.slug}`, label: `Book: ${p.short}` })),
   { id: "achievements", node: "awards", label: "Achievements" },
   ...achievements.flatMap((a) => (a.id ? [{ id: `award-${a.id}`, node: `award_${a.id}`, label: a.title }] : [])),
-  ...stories.map((s) => ({ id: `holo-${s.slug}`, node: `holo_${s.slug}`, label: `Hologram: ${bySlug(s.slug)!.short}`, tag: s.bait })),
+  ...stories.map((s) => ({ id: `holo-${s.id}`, node: `holo_${s.id}`, label: `Hologram: ${about(s).name}`, tag: s.bait })),
   { id: "board", node: "board", label: "AgentWarden architecture" },
 ];
 

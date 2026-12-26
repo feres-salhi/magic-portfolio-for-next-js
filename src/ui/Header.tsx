@@ -5,6 +5,7 @@ import { useWorkspace } from "@/state/store";
 import { enter, exitFocus, isModified, setView } from "./nav";
 
 const LINKS = [
+  ["holo-folivora", "Work"],
   ["projects", "Projects"],
   ["skills", "Skills"],
   ["hardware", "Hardware"],

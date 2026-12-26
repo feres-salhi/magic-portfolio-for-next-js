@@ -8,7 +8,6 @@ export interface ThreeModule {
     canvas: HTMLCanvasElement,
     hooks: { onReady(): void; onFail(reason: string): void; onActivate(id: string): void; onExit(): void },
   ): () => void;
-  canRun3D?(): boolean;
   screenRectOf(node: string): DOMRect | null;
   turn(direction: -1 | 1): void;
   reset(): void;

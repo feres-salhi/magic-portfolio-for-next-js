@@ -4,7 +4,7 @@ import {
   AdditiveBlending,
   BoxGeometry,
   BufferAttribute,
-  type BufferGeometry,
+  BufferGeometry,
   CanvasTexture,
   CapsuleGeometry,
   Color,
@@ -28,6 +28,9 @@ import {
   SRGBColorSpace,
   TorusGeometry,
   TubeGeometry,
+  Points,
+  Vector2,
+  Vector4,
   CatmullRomCurve3,
   Vector3,
   Euler,
@@ -36,9 +39,43 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Cue } from "../../state/holo";
 
-/** blue = normal, orange = being checked, red = danger, green = safe or decided by a person, grey = unknown */
-export const TONE = { blue: 0x3fa9ff, orange: 0xff9a2e, red: 0xff3b4e, green: 0x3ddc8c, grey: 0x8794a6, white: 0xcfe6ff } as const;
-export type Tone = keyof typeof TONE;
+/** What a tone means is the same everywhere, its colour belongs to the world:
+    blue = the world's own colour, orange = being checked, red = danger, green = safe or decided by a person, grey = unknown, second = a free accent. */
+export type Tone = "blue" | "second" | "orange" | "red" | "green" | "grey" | "white";
+const BUILD = ["rise", "sweep", "iris", "scan", "drop", "cells", "floors", "own"] as const;
+/** The look of one hologram. Nothing here compiles a new shader, so every world opens without a stall. */
+export interface World {
+  tones: Record<Tone, number>;
+  /** the light that rises from the object, and its particles */
+  beam: number;
+  /** behind the scene: colour around the middle and at the edges of the window; dark, because the words stand on it */
+  back: readonly [number, number];
+  /** how surfaces answer the light: 0..1 each. `scan` hologram lines, `grain` film grain or paper fibre */
+  body: { ambient: number; diffuse: number; rim: number; scan: number; grain: number };
+  /** labels: `round` 0 square .. 1 pill, `line` width of the outline (0 none) */
+  card: { fill: string; text: string; round: number; line: number };
+  /** how it appears, and backwards how it leaves. `own`: the scene's build() does it all */
+  build: (typeof BUILD)[number];
+  /** where the light cone ends on the stage: half width, half depth, number of corners; null for no cone */
+  cone: readonly [x: number, z: number, sides: number] | null;
+  /** 0..1 floating particles, and whether points gather into the scene while it builds */
+  dust: number;
+  gather: boolean;
+  /** the slow movement of the whole scene: radians and speed */
+  sway: readonly [number, number];
+}
+export const FORTRESS: World = {
+  tones: { blue: 0x3fa9ff, second: 0x7cc8ff, orange: 0xff9a2e, red: 0xff3b4e, green: 0x3ddc8c, grey: 0x8794a6, white: 0xcfe6ff },
+  beam: 0x7cc8ff,
+  back: [0x071426, 0x02050b],
+  body: { ambient: 0.045, diffuse: 0.3, rim: 0.95, scan: 0.07, grain: 0 },
+  card: { fill: "rgb(6 12 24 / 0.86)", text: "#f2f7ff", round: 0.45, line: 4 },
+  build: "rise",
+  cone: [0.36, 0.24, 48],
+  dust: 1,
+  gather: true,
+  sway: [0.05, 0.35],
+};
 export type Icon = "check" | "cross" | "question" | "eye" | "alert" | "lock" | "person" | "none";
 type V3 = readonly [number, number, number];
 
@@ -88,7 +125,13 @@ export function fuse(parts: Part[]): BufferGeometry {
     if (paint !== undefined) {
       const { r, g: green, b } = new Color(paint);
       const n = c.attributes.position.count;
-      c.setAttribute("color", new BufferAttribute(new Float32Array(n * 3).map((_, i) => [r, green, b][i % 3]), 3));
+      const color = new Float32Array(n * 3);
+      for (let i = 0; i < color.length; i += 3) {
+        color[i] = r;
+        color[i + 1] = green;
+        color[i + 2] = b;
+      }
+      c.setAttribute("color", new BufferAttribute(color, 3));
     }
     return c;
   });
@@ -115,13 +158,24 @@ export function slab(depth: number, draw: (s: Shape) => void) {
 /** Shared by every material: how far the scene has built itself, and the dithered "faint preview". */
 const REVEAL = /* glsl */ `
   uniform float uTime, uBuild, uGhost, uBase, uSpan, uFade;
+  uniform int uMode; uniform vec2 uMid;
   varying vec3 vW;
   float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  float order() {
+    vec3 p = vec3(vW.x - uMid.x, vW.y - uBase, vW.z - uMid.y) / uSpan;
+    if (uMode == 1) return fract(atan(p.x, -p.z) / 6.2831853 + 0.5);
+    if (uMode == 2) return length(p - vec3(0.0, 0.45, 0.0)) * 1.1;
+    if (uMode == 3) return p.x * 0.7 + 0.5;
+    if (uMode == 4) return 1.0 - p.y;
+    if (uMode == 5) return hash(floor(p * 9.0));
+    if (uMode == 6) return floor(p.y * 4.0) / 4.0;
+    return p.y;
+  }
   float reveal() {
     float grain = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
     if (grain > uGhost * uFade) discard;
-    float h = (vW.y - uBase) / uSpan;
-    float edge = uBuild * 1.35 - h - hash(floor(vW * 260.0)) * 0.3;
+    if (uMode == 7) return 0.0;
+    float edge = uBuild * 1.35 - order() - hash(floor(vW * 260.0)) * 0.3;
     if (edge < 0.0) discard;
     return uBuild < 1.0 ? exp(-edge * 14.0) : 0.0;
   }`;
@@ -137,7 +191,7 @@ const BODY_VERT = /* glsl */ `
   }`;
 const BODY_FRAG = /* glsl */ `
   ${REVEAL}
-  uniform vec3 uTone; uniform float uGlow;
+  uniform vec3 uTone; uniform float uGlow, uGrain; uniform vec4 uBody;
   varying vec3 vN; varying float vGlow;
   void main() {
     float fresh = reveal();
@@ -145,10 +199,11 @@ const BODY_FRAG = /* glsl */ `
     vec3 v = normalize(cameraPosition - vW);
     float rim = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 2.4);
     float light = 0.5 + 0.5 * dot(n, normalize(vec3(-0.35, 0.8, 0.55)));
-    float scan = 0.93 + 0.07 * sin(vW.y * 1100.0 - uTime * 3.0);
+    float scan = 1.0 - uBody.w + uBody.w * sin(vW.y * 1100.0 - uTime * 3.0);
+    scan += uGrain * (hash(floor(vW * 900.0)) - 0.5);
     float g = vGlow + uGlow;
-    vec3 c = uTone * (0.045 + 0.30 * light * light + 0.95 * rim) + vec3(0.7, 0.85, 1.0) * rim * 0.12;
-    c = mix(c, uTone * 1.1 + vec3(0.12), clamp(g, 0.0, 1.0)) + vec3(0.8, 0.9, 1.0) * max(g - 1.0, 0.0);
+    vec3 c = uTone * (uBody.x + uBody.y * light * light + uBody.z * rim) + (0.5 + 0.5 * uTone) * rim * 0.13 * uBody.z;
+    c = mix(c, uTone * 1.1 + vec3(0.12), clamp(g, 0.0, 1.0)) + (0.6 + 0.4 * uTone) * max(g - 1.0, 0.0);
     c += (uTone * 0.55 + 0.12) * step(uGhost, 0.99); // the preview has to show up against a lit wall
     gl_FragColor = vec4(c * scan + (uTone + 0.3) * fresh, 1.0);
     #include <colorspace_fragment>
@@ -190,16 +245,36 @@ const LIGHT_FRAG = /* glsl */ `
     gl_FragColor = vec4(uTone + 0.25 * fresh, a);
     #include <colorspace_fragment>
   }`;
-/** Always faces the visitor, keeps its size in metres, and is drawn over the figures. */
+/** Always faces the visitor, keeps its size in metres, and is drawn over the figures; with uFlat it is a picture on a surface. */
 const LABEL_VERT = /* glsl */ `
-  uniform vec2 uSize;
+  uniform vec2 uSize; uniform float uFlat;
   varying vec2 vUv; varying vec3 vW;
   void main() {
     vUv = uv;
     vW = modelMatrix[3].xyz;
     vec4 mv = viewMatrix * modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
     mv.xy += position.xy * uSize * length(modelMatrix[0].xyz);
+    if (uFlat > 0.5) mv = modelViewMatrix * vec4(position.xy * uSize, 0.0, 1.0);
     gl_Position = projectionMatrix * mv;
+  }`;
+/** Many small lights as one draw call. */
+const POINT_VERT = /* glsl */ `
+  attribute vec4 tint; attribute float size;
+  uniform float uPixel, uBuild, uGhost;
+  varying vec4 vC;
+  void main() {
+    vC = vec4(tint.rgb, tint.a * smoothstep(0.5, 1.0, uBuild) * step(0.99, uGhost));
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = vC.a > 0.004 ? max(1.0, uPixel * 170.0 * size * projectionMatrix[1][1] * 0.5 / -mv.z) : 0.0;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const POINT_FRAG = /* glsl */ `
+  varying vec4 vC;
+  void main() {
+    float r = length(gl_PointCoord - 0.5) * 2.0;
+    if (r > 1.0) discard;
+    gl_FragColor = vec4(vC.rgb + 0.5 * smoothstep(0.45, 0.0, r), vC.a * (1.0 - r * r));
+    #include <colorspace_fragment>
   }`;
 const LABEL_FRAG = /* glsl */ `
   uniform sampler2D map; uniform float uBuild, uGhost, uFade;
@@ -212,7 +287,7 @@ const LABEL_FRAG = /* glsl */ `
     #include <colorspace_fragment>
   }`;
 
-export type Shared = Record<"uTime" | "uBuild" | "uGhost" | "uBase" | "uSpan", { value: number }>;
+export type Shared = Record<"uTime" | "uBuild" | "uGhost" | "uBase" | "uSpan" | "uPixel", { value: number }> & { uMid: { value: Vector2 } };
 
 /** A mesh with a tone. `fade` dissolves it; at 0 it is not drawn at all. */
 export interface Solid extends Mesh<BufferGeometry, ShaderMaterial> {
@@ -231,8 +306,12 @@ export interface Label extends Mesh<BufferGeometry, ShaderMaterial> {
   fade(v: number): Label;
 }
 
-const colours = Object.fromEntries(Object.entries(TONE).map(([k, v]) => [k, new Color(v)])) as Record<Tone, Color>;
-const css = (t: Tone) => `#${TONE[t].toString(16).padStart(6, "0")}`;
+/** A picture lying on a surface: a screen, a page, writing on a wall. +Z is its front. */
+export interface Panel extends Mesh<BufferGeometry, ShaderMaterial> {
+  /** `key` names the picture: each is drawn once and kept, so use few keys (not one per frame) */
+  show(key: string, draw: (c: CanvasRenderingContext2D) => void): Panel;
+  fade(v: number): Panel;
+}
 
 export type Kit = ReturnType<typeof createKit>;
 export interface HoloScene {
@@ -240,10 +319,21 @@ export interface HoloScene {
   update(cue: Cue): void;
   /** the best angle: yaw and pitch in radians */
   angle?: [number, number];
+  /** called after update() while the scene opens (k 0 to 1) and while it folds away (k 1 to 0) */
+  build?(k: number, leaving: boolean): void;
 }
 export type SceneFactory = (kit: Kit) => HoloScene;
+export interface SceneModule {
+  default: SceneFactory;
+  world: World;
+}
 
-export function createKit(shared: Shared) {
+/** `detail` 0..1: how many particles and segments this device can take. */
+export function createKit(given: Shared, world: World, detail = 1) {
+  const { ambient, diffuse, rim, scan, grain } = world.body;
+  const shared = { ...given, uMode: { value: BUILD.indexOf(world.build) }, uBody: { value: new Vector4(ambient, diffuse, rim, scan) }, uGrain: { value: grain } };
+  const colours = Object.fromEntries(Object.entries(world.tones).map(([k, v]) => [k, new Color(v)])) as Record<Tone, Color>;
+  const css = (t: Tone) => `#${world.tones[t].toString(16).padStart(6, "0")}`;
   const root = new Group();
   const disposables = new Set<{ dispose(): void }>();
   const own = <T extends { dispose(): void }>(d: T): T => {
@@ -260,7 +350,7 @@ export function createKit(shared: Shared) {
     const geometry = own(Array.isArray(parts) ? fuse(parts) : fuse([{ g: parts }]));
     const material = own(
       new ShaderMaterial({
-        uniforms: { ...shared, uTone: { value: new Color(TONE[tone]) }, uGlow: { value: 0 }, uFade: { value: 1 } },
+        uniforms: { ...shared, uTone: { value: colours[tone].clone() }, uGlow: { value: 0 }, uFade: { value: 1 } },
         vertexShader: BODY_VERT,
         fragmentShader: BODY_FRAG,
         side: DoubleSide,
@@ -300,7 +390,7 @@ export function createKit(shared: Shared) {
     own(
       new ShaderMaterial({
         defines: { MODE: mode },
-        uniforms: { ...shared, uTone: { value: new Color(TONE[tone]) }, uAlpha: { value: alpha }, uFlow: { value: 0 }, uFade: { value: 1.01 } },
+        uniforms: { ...shared, uTone: { value: colours[tone].clone() }, uAlpha: { value: alpha }, uFlow: { value: 0 }, uFade: { value: 1.01 } },
         vertexShader: LIGHT_VERT,
         fragmentShader: LIGHT_FRAG,
         transparent: true,
@@ -347,19 +437,20 @@ export function createKit(shared: Shared) {
     }
     return made;
   }
-  function sprite(parent: Object3D): { mesh: Label; u: ShaderMaterial["uniforms"] } {
+  function sprite(parent: Object3D, flat = false): { mesh: Label; u: ShaderMaterial["uniforms"] } {
     const material = own(
       new ShaderMaterial({
-        uniforms: { ...shared, map: { value: null }, uSize: { value: { x: 0.1, y: 0.03 } }, uFade: { value: 1 } },
+        uniforms: { ...shared, map: { value: null }, uSize: { value: { x: 0.1, y: 0.03 } }, uFade: { value: 1 }, uFlat: { value: flat ? 1 : 0 } },
         vertexShader: LABEL_VERT,
         fragmentShader: LABEL_FRAG,
         transparent: true,
-        depthTest: false,
+        depthTest: flat,
         depthWrite: false,
+        side: DoubleSide,
       }),
     );
     const mesh = new Mesh(plane, material) as unknown as Label;
-    mesh.renderOrder = 10;
+    mesh.renderOrder = flat ? 3 : 10;
     mesh.frustumCulled = false;
     mesh.fade = (v) => {
       material.uniforms.uFade.value = clamp01(v);
@@ -373,7 +464,7 @@ export function createKit(shared: Shared) {
     const { mesh, u } = sprite(parent);
     mesh.set = (words, t = tone, i = icon) => {
       const F = 52;
-      const made = card(`${words}|${t}|${i}|${mono}`, ...measure(words, i, F, mono), (c) => drawLabel(c, words, t, i, F, mono));
+      const made = card(`${words}|${t}|${i}|${mono}`, ...measure(words, i, F, mono), (c) => drawLabel(c, words, css(t), world.card, i, F, mono));
       u.map.value = made.map;
       const k = (size * 1.45) / F;
       u.uSize.value.x = made.w * k;
@@ -389,6 +480,60 @@ export function createKit(shared: Shared) {
     u.uSize.value.x = w;
     u.uSize.value.y = (w * ph) / pw;
     return mesh;
+  }
+
+  /** A picture on a surface, `w` metres wide, drawn on a pw x ph canvas by show(). */
+  function panel(w: number, pw: number, ph: number, parent: Object3D = root): Panel {
+    const { mesh, u } = sprite(parent, true);
+    u.uSize.value.x = w;
+    u.uSize.value.y = (w * ph) / pw;
+    return Object.assign(mesh as unknown as Panel, {
+      show(name: string, draw: (c: CanvasRenderingContext2D) => void) {
+        u.map.value = card(name, pw, ph, draw).map;
+        return mesh as unknown as Panel;
+      },
+    });
+  }
+  /** Thin luminous lines: each entry is one polyline. */
+  function lines(list: V3[][], tone: Tone = "blue", alpha = 0.6, parent: Object3D = root) {
+    const at = list.flatMap((l) => l.slice(1).flatMap((p, i) => [...l[i], ...p]));
+    const g = own(new BufferGeometry());
+    g.setAttribute("position", new BufferAttribute(new Float32Array(at), 3));
+    const m = light0(tone, 0, alpha);
+    const o = new LineSegments(g, m);
+    o.renderOrder = 2;
+    return Object.assign(add(o, parent), {
+      tone(t: Tone) {
+        m.uniforms.uTone.value.copy(colours[t]);
+      },
+      strength(v: number) {
+        m.uniforms.uAlpha.value = v;
+        o.visible = v > 0.004;
+      },
+    });
+  }
+  /** Up to n small lights in one draw call. Place them with put(), then call done() once. `size` in metres. */
+  function lights(n: number, size = 0.012, parent: Object3D = root) {
+    const g = own(new BufferGeometry());
+    const position = new BufferAttribute(new Float32Array(n * 3), 3);
+    const tint = new BufferAttribute(new Float32Array(n * 4), 4);
+    const sizes = new BufferAttribute(new Float32Array(n).fill(size), 1);
+    g.setAttribute("position", position).setAttribute("tint", tint).setAttribute("size", sizes);
+    const o = new Points(g, own(new ShaderMaterial({ uniforms: shared, vertexShader: POINT_VERT, fragmentShader: POINT_FRAG, transparent: true, depthWrite: false, blending: AdditiveBlending })));
+    o.frustumCulled = false;
+    o.renderOrder = 4;
+    return Object.assign(add(o, parent), {
+      count: n,
+      put(i: number, x: number, y: number, z: number, alpha = 1, tone: Tone = "blue", k = 1) {
+        const c = colours[tone];
+        position.setXYZ(i, x, y, z);
+        tint.setXYZW(i, c.r, c.g, c.b, alpha);
+        sizes.setX(i, size * k);
+      },
+      done() {
+        position.needsUpdate = tint.needsUpdate = sizes.needsUpdate = true;
+      },
+    });
   }
 
   /** A travelling dashed line through some points. */
@@ -590,7 +735,7 @@ export function createKit(shared: Shared) {
     disposables.clear();
     root.removeFromParent();
   }
-  return { root, own, add, solid, light, label, poster, path, waves, robot, person, guard, file, key, cloud, server, gate, dispose };
+  return { root, detail, css, own, add, solid, light, label, poster, panel, lines, lights, path, waves, robot, person, guard, file, key, cloud, server, gate, dispose };
 }
 
 const crest = (w: number, h: number) => (s: Shape) =>
@@ -634,22 +779,23 @@ export function drawIcon(c: CanvasRenderingContext2D, icon: Icon, x: number, y: 
   }
   c.restore();
 }
-function drawLabel(c: CanvasRenderingContext2D, text: string, tone: Tone, icon: Icon, F: number, mono: boolean) {
+function drawLabel(c: CanvasRenderingContext2D, text: string, colour: string, look: World["card"], icon: Icon, F: number, mono: boolean) {
   const { width: w, height: h } = c.canvas;
   c.beginPath();
-  c.roundRect(3, 3, w - 6, h - 6, F * 0.42);
-  c.fillStyle = "rgb(6 12 24 / 0.86)";
+  c.roundRect(3, 3, w - 6, h - 6, F * 0.94 * look.round);
+  c.fillStyle = look.fill;
   c.fill();
-  c.lineWidth = 4;
-  c.strokeStyle = css(tone);
-  c.stroke();
+  if (look.line) {
+    c.lineWidth = look.line;
+    c.strokeStyle = colour;
+    c.stroke();
+  }
   const r = F * 0.4;
-  if (icon !== "none") drawIcon(c, icon, text ? F * 0.95 : w / 2, h / 2, r, css(tone));
+  if (icon !== "none") drawIcon(c, icon, text ? F * 0.95 : w / 2, h / 2, r, colour);
   c.font = FONT(F, mono);
-  c.fillStyle = "#f2f7ff";
+  c.fillStyle = look.text;
   c.textBaseline = "middle";
   c.textAlign = "right";
   c.fillText(text, w - F * 0.55, h / 2 + F * 0.05);
 }
-export const toneCss = css;
 export type { Cue, Material };

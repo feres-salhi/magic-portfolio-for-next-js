@@ -3,26 +3,28 @@ import { type IUniform, type PerspectiveCamera, type Scene, Vector3 } from "thre
 import type { WorkspaceState } from "../../state/store";
 import type { Thing } from "../interact";
 import { clamp, damp } from "../math";
-import { agentwarden } from "./baits/agentwarden";
-import { type Bait, createToy } from "./toy";
+import { breathe } from "../load";
+import { BAITS } from "./baits";
+import { createToy } from "./toy";
 
 /** From the item's face centre down to the top of its stand (build.py). */
-const STAND = 0.428;
+const STAND = 0.398;
 const TURN = 4.2;
 const REST = 1.1;
-const BAITS: Record<string, Bait> = { "holo-agentwarden": agentwarden };
 
-export function createShelf(things: Map<string, Thing>, into: Scene, uDim: IUniform<number>) {
-  const toys = Object.entries(BAITS).flatMap(([id, build], order) => {
-    const thing = things.get(id);
-    if (!thing) return [];
-    const at = new Vector3(thing.box[0].x / 2 + thing.box[1].x / 2, thing.face.p.y - STAND, (thing.box[0].z + thing.box[4].z) / 2);
-    const toy = createToy(uDim, at.y);
+export async function createShelf(things: Map<string, Thing>, into: Scene, uDim: IUniform<number>) {
+  const toys: { id: string; toy: ReturnType<typeof createToy>; at: Vector3; order: number; move: ReturnType<(typeof BAITS)[keyof typeof BAITS]>; hover: number; lit: number; started: boolean }[] = [];
+  for (const [order, [id, build]] of Object.entries(BAITS).entries()) {
+    const thing = things.get(`holo-${id}`);
+    if (!thing) continue;
+    await breathe(); // one object per task
+    const at = new Vector3(thing.face.p.x, thing.face.p.y - STAND, thing.face.p.z - 0.04);
+    const toy = createToy(uDim, at.y, id === "folivora" ? 0 : undefined);
     toy.root.position.copy(at);
     into.add(toy.root);
     // not one after the other along the shelf
-    return [{ id, toy, at, order, move: build(toy), hover: 0, lit: 0, started: false }];
-  });
+    toys.push({ id: `holo-${id}`, toy, at, order, move: build(toy), hover: 0, lit: 0, started: false });
+  }
   const n = toys.length;
   let clock = 0;
   const probe = new Vector3();
@@ -61,7 +63,7 @@ export function createShelf(things: Map<string, Thing>, into: Scene, uDim: IUnif
           pitch = clamp(Math.atan2(camera.position.y + pointer.y * k - toy.at.y - 0.12, 0.5), -0.5, 0.4);
         }
         const mine = !state.focus && (slot * 3) % n === toy.order;
-        toy.move({ t: clock, turn: mine && !reduced ? envelope : 0, s, hover: toy.hover, yaw, pitch });
+        toy.move({ t: clock, turn: mine && !reduced ? envelope : 0, s, hover: toy.hover, yaw, pitch, lit: toy.lit });
       }
       return { alive, changed: changed || alive };
     },
